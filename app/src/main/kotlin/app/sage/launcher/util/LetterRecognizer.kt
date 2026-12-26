@@ -1,0 +1,418 @@
+package app.sage.launcher.util
+
+import kotlin.math.ceil
+import kotlin.math.floor
+import kotlin.math.hypot
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.sqrt
+
+data class StrokePoint(val x: Float, val y: Float)
+
+data class LetterScore(val letter: Char, val score: Float)
+
+data class RecognitionResult(
+  val best: Char,
+  val candidates: List<LetterScore>,
+)
+
+/**
+ * A clean-room, fully offline recognizer for hand-drawn capital letters.
+ *
+ * Strokes are normalized by their bounding box and rasterized onto a 24 x 24
+ * field. Each candidate is scored with a symmetric Chamfer distance to an
+ * original set of stroke templates. The templates are made of plain points
+ * authored for this project, not copied from a recognizer or font.
+ *
+ * Multiple strokes accumulate into one letter. The score reported to the UI is
+ * a convenience similarity value (1 / (1 + distance)); only ordering matters.
+ */
+object LetterRecognizer {
+
+  const val GRID = 24
+  private const val MARGIN = 3f
+  private const val BRUSH_RADIUS = 0.92f
+  private const val MAX_CANDIDATES = 3
+
+  private data class Pt(val x: Float, val y: Float)
+
+  private data class Template(
+    val letter: Char,
+    val mask: BooleanArray,
+    val distanceField: FloatArray,
+  )
+
+  private val templates: List<Template> by lazy {
+    Templates.strokes.flatMap { (letter, variants) ->
+      variants.map { strokes ->
+        val mask = rasterize(strokes)
+          ?: error("Invalid stroke template for $letter")
+        Template(letter, mask, distanceTransform(mask))
+      }
+    }
+  }
+
+  /**
+   * Returns null for empty or degenerate input. Coordinates may be in any unit;
+   * only their relative geometry and aspect ratio matter.
+   */
+  fun recognize(
+    strokes: List<List<StrokePoint>>,
+    maxCandidates: Int = MAX_CANDIDATES,
+  ): RecognitionResult? {
+    val sanitized = strokes.map { stroke ->
+      stroke.filter { it.x.isFinite() && it.y.isFinite() }
+        .map { Pt(it.x, it.y) }
+    }.filter { it.isNotEmpty() }
+    if (sanitized.sumOf { it.size } < 2) return null
+
+    val inputMask = rasterize(sanitized) ?: return null
+    val inputDistance = distanceTransform(inputMask)
+
+    val bestByLetter = LinkedHashMap<Char, Float>()
+    for (template in templates) {
+      val toTemplate = meanDistance(inputMask, template.distanceField)
+      val fromTemplate = meanDistance(template.mask, inputDistance)
+      val similarity = 1f / (1f + toTemplate + fromTemplate)
+      val previous = bestByLetter[template.letter]
+      if (previous == null || similarity > previous) {
+        bestByLetter[template.letter] = similarity
+      }
+    }
+    if (bestByLetter.isEmpty()) return null
+
+    val ranked = bestByLetter.map { (letter, score) -> LetterScore(letter, score) }
+      .sortedWith(
+        compareByDescending<LetterScore> { it.score }.thenBy { it.letter },
+      )
+    return RecognitionResult(
+      best = ranked.first().letter,
+      candidates = ranked.take(maxCandidates.coerceAtLeast(1)),
+    )
+  }
+
+  /** True if [letter] has at least one template. */
+  fun supports(letter: Char): Boolean =
+    Templates.strokes.containsKey(letter.uppercaseChar())
+
+  private fun rasterize(strokes: List<List<Pt>>): BooleanArray? {
+    val points = strokes.flatten()
+    if (points.size < 2) return null
+
+    val minX = points.minOf { it.x }
+    val maxX = points.maxOf { it.x }
+    val minY = points.minOf { it.y }
+    val maxY = points.maxOf { it.y }
+    val width = maxX - minX
+    val height = maxY - minY
+    if (!width.isFinite() || !height.isFinite()) return null
+    if (width <= 0.001f && height <= 0.001f) return null
+
+    // Normalize each axis independently. This keeps the recognizer tolerant of
+    // naturally narrow or wide handwriting while preserving whether a stroke
+    // spans the full width (as in H) or is a single centered line (as in I).
+    val inner = GRID - 2f * MARGIN
+    val scaleX = if (width > 0.001f) inner / width else 1f
+    val scaleY = if (height > 0.001f) inner / height else 1f
+    val offsetX = (GRID - width * scaleX) / 2f - minX * scaleX
+    val offsetY = (GRID - height * scaleY) / 2f - minY * scaleY
+
+    val mask = BooleanArray(GRID * GRID)
+    for (stroke in strokes) {
+      if (stroke.isEmpty()) continue
+      var previous: Pt? = null
+      for (point in stroke) {
+        val current = Pt(point.x * scaleX + offsetX, point.y * scaleY + offsetY)
+        val last = previous
+        if (last == null) {
+          stamp(mask, current.x, current.y)
+        } else {
+          val distance = hypot(current.x - last.x, current.y - last.y)
+          val steps = max(1, ceil(distance / 0.35f).toInt())
+          for (step in 1..steps) {
+            val t = step.toFloat() / steps
+            stamp(mask, last.x + (current.x - last.x) * t, last.y + (current.y - last.y) * t)
+          }
+        }
+        previous = current
+      }
+    }
+    return if (mask.any { it }) mask else null
+  }
+
+  private fun stamp(mask: BooleanArray, x: Float, y: Float) {
+    val minX = floor(x - BRUSH_RADIUS).toInt().coerceAtLeast(0)
+    val maxX = ceil(x + BRUSH_RADIUS).toInt().coerceAtMost(GRID - 1)
+    val minY = floor(y - BRUSH_RADIUS).toInt().coerceAtLeast(0)
+    val maxY = ceil(y + BRUSH_RADIUS).toInt().coerceAtMost(GRID - 1)
+    val radiusSquared = BRUSH_RADIUS * BRUSH_RADIUS
+    for (gy in minY..maxY) {
+      for (gx in minX..maxX) {
+        val dx = (gx + 0.5f) - x
+        val dy = (gy + 0.5f) - y
+        if (dx * dx + dy * dy <= radiusSquared) {
+          mask[gy * GRID + gx] = true
+        }
+      }
+    }
+  }
+
+  /**
+   * Two-pass Chamfer distance field: for every cell, the approximate Euclidean
+   * distance to the nearest ink cell. Distances are measured in grid cells.
+   */
+  private fun distanceTransform(mask: BooleanArray): FloatArray {
+    val inf = 1_000f
+    val diagonal = sqrt(2f)
+    val distance = FloatArray(mask.size) { if (mask[it]) 0f else inf }
+
+    // Forward pass: left, up-left, up, up-right.
+    for (y in 0 until GRID) {
+      for (x in 0 until GRID) {
+        val index = y * GRID + x
+        var best = distance[index]
+        if (x > 0) best = min(best, distance[index - 1] + 1f)
+        if (y > 0) {
+          best = min(best, distance[index - GRID] + 1f)
+          if (x > 0) best = min(best, distance[index - GRID - 1] + diagonal)
+          if (x < GRID - 1) best = min(best, distance[index - GRID + 1] + diagonal)
+        }
+        distance[index] = best
+      }
+    }
+
+    // Backward pass: right, down-right, down, down-left.
+    for (y in GRID - 1 downTo 0) {
+      for (x in GRID - 1 downTo 0) {
+        val index = y * GRID + x
+        var best = distance[index]
+        if (x < GRID - 1) best = min(best, distance[index + 1] + 1f)
+        if (y < GRID - 1) {
+          best = min(best, distance[index + GRID] + 1f)
+          if (x < GRID - 1) best = min(best, distance[index + GRID + 1] + diagonal)
+          if (x > 0) best = min(best, distance[index + GRID - 1] + diagonal)
+        }
+        distance[index] = best
+      }
+    }
+    return distance
+  }
+
+  private fun meanDistance(source: BooleanArray, targetField: FloatArray): Float {
+    var sum = 0f
+    var count = 0
+    for (index in source.indices) {
+      if (!source[index]) continue
+      sum += targetField[index]
+      count++
+    }
+    return if (count == 0) 1_000f else sum / count
+  }
+
+  /** Stroke templates authored for this project. Coordinates are arbitrary units. */
+  private object Templates {
+    private fun p(vararg coordinates: Float): List<Pt> {
+      require(coordinates.size % 2 == 0)
+      return buildList {
+        var index = 0
+        while (index < coordinates.size) {
+          add(Pt(coordinates[index], coordinates[index + 1]))
+          index += 2
+        }
+      }
+    }
+
+    private fun ellipse(): List<Pt> {
+      val result = ArrayList<Pt>(17)
+      for (index in 0..16) {
+        val angle = (index / 16.0) * Math.PI * 2.0
+        result += Pt(0.5f + (0.47 * Math.cos(angle)).toFloat(), 0.5f + (0.49 * Math.sin(angle)).toFloat())
+      }
+      return result
+    }
+
+    val strokes: Map<Char, List<List<List<Pt>>>> = linkedMapOf(
+      'A' to listOf(
+        listOf(
+          p(0f, 1f, 0.5f, 0f),
+          p(0.5f, 0f, 1f, 1f),
+          p(0.2f, 0.64f, 0.8f, 0.64f),
+        ),
+      ),
+      'B' to listOf(
+        listOf(
+          p(0f, 0f, 0f, 1f),
+          p(
+            0f, 0f, 0.55f, 0f, 0.78f, 0.11f, 0.89f, 0.28f, 0.82f, 0.43f, 0.6f, 0.5f, 0f, 0.5f,
+          ),
+          p(
+            0f, 0.5f, 0.58f, 0.5f, 0.83f, 0.58f, 0.94f, 0.73f, 0.86f, 0.88f, 0.62f, 0.99f, 0f, 1f,
+          ),
+        ),
+      ),
+      'C' to listOf(
+        listOf(
+          p(
+            0.93f, 0.13f, 0.7f, 0.02f, 0.43f, 0.05f, 0.19f, 0.22f, 0.07f, 0.48f, 0.14f, 0.74f,
+            0.37f, 0.92f, 0.65f, 0.99f, 0.93f, 0.88f,
+          ),
+        ),
+      ),
+      'D' to listOf(
+        listOf(
+          p(0f, 0f, 0f, 1f),
+          p(
+            0f, 0f, 0.42f, 0f, 0.68f, 0.08f, 0.87f, 0.26f, 0.95f, 0.5f, 0.87f, 0.74f,
+            0.66f, 0.92f, 0.39f, 1f, 0f, 1f,
+          ),
+        ),
+      ),
+      'E' to listOf(
+        listOf(
+          p(0f, 0f, 0f, 1f),
+          p(0f, 0f, 0.9f, 0f),
+          p(0f, 0.5f, 0.7f, 0.5f),
+          p(0f, 1f, 0.9f, 1f),
+        ),
+      ),
+      'F' to listOf(
+        listOf(
+          p(0f, 0f, 0f, 1f),
+          p(0f, 0f, 0.9f, 0f),
+          p(0f, 0.5f, 0.7f, 0.5f),
+        ),
+      ),
+      'G' to listOf(
+        listOf(
+          p(
+            0.93f, 0.14f, 0.7f, 0.03f, 0.42f, 0.05f, 0.18f, 0.23f, 0.07f, 0.49f, 0.15f, 0.75f,
+            0.38f, 0.92f, 0.66f, 0.98f, 0.88f, 0.9f, 0.94f, 0.73f, 0.94f, 0.56f,
+          ),
+          p(0.94f, 0.56f, 0.63f, 0.56f),
+        ),
+      ),
+      'H' to listOf(
+        listOf(
+          p(0f, 0f, 0f, 1f),
+          p(1f, 0f, 1f, 1f),
+          p(0f, 0.52f, 1f, 0.52f),
+        ),
+      ),
+      'I' to listOf(
+        listOf(p(0.5f, 0f, 0.5f, 1f)),
+      ),
+      'J' to listOf(
+        listOf(p(0.73f, 0f, 0.73f, 0.7f, 0.66f, 0.87f, 0.5f, 0.98f, 0.3f, 1f, 0.12f, 0.92f, 0.05f, 0.78f)),
+      ),
+      'K' to listOf(
+        listOf(
+          p(0f, 0f, 0f, 1f),
+          p(0f, 0.5f, 0.9f, 0f),
+          p(0f, 0.5f, 0.9f, 1f),
+        ),
+      ),
+      'L' to listOf(
+        listOf(
+          p(0f, 0f, 0f, 1f),
+          p(0f, 1f, 0.9f, 1f),
+        ),
+      ),
+      'M' to listOf(
+        listOf(
+          p(0f, 1f, 0f, 0f),
+          p(0f, 0f, 0.5f, 0.55f),
+          p(0.5f, 0.55f, 1f, 0f),
+          p(1f, 0f, 1f, 1f),
+        ),
+      ),
+      'N' to listOf(
+        listOf(
+          p(0f, 1f, 0f, 0f),
+          p(0f, 0f, 1f, 1f),
+          p(1f, 1f, 1f, 0f),
+        ),
+      ),
+      'O' to listOf(listOf(ellipse())),
+      'P' to listOf(
+        listOf(
+          p(0f, 0f, 0f, 1f),
+          p(0f, 0f, 0.58f, 0f, 0.82f, 0.12f, 0.9f, 0.3f, 0.82f, 0.46f, 0.62f, 0.52f, 0f, 0.52f),
+        ),
+      ),
+      'Q' to listOf(
+        listOf(
+          ellipse(),
+          p(0.63f, 0.78f, 0.97f, 1.0f),
+        ),
+      ),
+      'R' to listOf(
+        listOf(
+          p(0f, 0f, 0f, 1f),
+          p(0f, 0f, 0.58f, 0f, 0.82f, 0.12f, 0.9f, 0.3f, 0.82f, 0.46f, 0.62f, 0.52f, 0f, 0.52f),
+          p(0.52f, 0.52f, 0.94f, 1f),
+        ),
+      ),
+      'S' to listOf(
+        listOf(
+          p(
+            0.9f, 0.12f, 0.68f, 0.02f, 0.4f, 0.04f, 0.19f, 0.16f, 0.12f, 0.32f, 0.28f, 0.48f,
+            0.52f, 0.55f, 0.75f, 0.64f, 0.9f, 0.78f, 0.84f, 0.91f, 0.62f, 0.98f, 0.34f, 0.99f, 0.08f, 0.88f,
+          ),
+        ),
+      ),
+      'T' to listOf(
+        listOf(
+          p(0f, 0f, 1f, 0f),
+          p(0.5f, 0f, 0.5f, 1f),
+        ),
+      ),
+      'U' to listOf(
+        listOf(
+          p(0f, 0f, 0f, 0.68f, 0.09f, 0.86f, 0.28f, 0.97f, 0.5f, 1f, 0.72f, 0.97f, 0.91f, 0.86f, 1f, 0.68f, 1f, 0f),
+        ),
+      ),
+      'V' to listOf(
+        listOf(
+          p(0f, 0f, 0.5f, 1f),
+          p(1f, 0f, 0.5f, 1f),
+        ),
+      ),
+      'W' to listOf(
+        listOf(
+          p(0f, 0f, 0.22f, 1f),
+          p(0.22f, 1f, 0.5f, 0.45f),
+          p(0.5f, 0.45f, 0.75f, 1f),
+          p(0.75f, 1f, 1f, 0f),
+        ),
+      ),
+      'X' to listOf(
+        listOf(
+          p(0f, 0f, 1f, 1f),
+          p(1f, 0f, 0f, 1f),
+        ),
+      ),
+      'Y' to listOf(
+        listOf(
+          p(0f, 0f, 0.5f, 0.5f),
+          p(1f, 0f, 0.5f, 0.5f),
+          p(0.5f, 0.5f, 0.5f, 1f),
+        ),
+      ),
+      'Z' to listOf(
+        listOf(
+          p(0f, 0f, 1f, 0f),
+          p(0f, 1f, 1f, 0f),
+          p(0f, 1f, 1f, 1f),
+        ),
+      ),
+    ).also { all ->
+      require(all.size == 26) { "Expected 26 letter templates" }
+      for ((letter, variants) in all) {
+        require(variants.isNotEmpty()) { "$letter needs at least one variant" }
+        for (variant in variants) {
+          require(variant.any { it.size >= 2 }) { "$letter has an empty variant" }
+        }
+      }
+    }
+  }
+}
