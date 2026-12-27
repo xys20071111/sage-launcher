@@ -135,6 +135,14 @@ data class LauncherPreferences(
   val iconPackPackage: String = "",
 )
 
+enum class HandwritingModelState {
+  CHECKING,
+  NOT_DOWNLOADED,
+  DOWNLOADING,
+  READY,
+  FAILED,
+}
+
 /** An icon pack that exposes an appfilter.xml mapping. */
 data class InstalledIconPack(
   val packageName: String,
@@ -166,5 +174,6 @@ data class LauncherUiState(
   val preferences: LauncherPreferences = LauncherPreferences(),
   val onboarded: Boolean = false,
   val isDefaultLauncher: Boolean = false,
+  val handwritingModelState: HandwritingModelState = HandwritingModelState.CHECKING,
   val versionName: String = "2.4.0",
 )

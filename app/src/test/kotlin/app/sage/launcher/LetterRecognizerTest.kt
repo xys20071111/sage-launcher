@@ -2,6 +2,7 @@ package app.sage.launcher
 
 import app.sage.launcher.util.LetterRecognizer
 import app.sage.launcher.util.StrokePoint
+import app.sage.launcher.util.mapDigitalInkCandidates
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -202,5 +203,28 @@ class LetterRecognizerTest {
     assertNull(LetterRecognizer.recognize(emptyList()))
     assertNull(LetterRecognizer.recognize(listOf(emptyList())))
     assertNull(LetterRecognizer.recognize(listOf(stroke(12f to 12f, 12f to 12f))))
+  }
+
+  @Test
+  fun mapsLowercaseDigitalInkCandidatesToLauncherInitials() {
+    val result = mapDigitalInkCandidates(listOf("a", "o", "e"))
+
+    assertNotNull(result)
+    assertEquals('A', result!!.best)
+    assertEquals(listOf('A', 'O', 'E'), result.candidates.map { it.letter })
+  }
+
+  @Test
+  fun digitalInkMappingSkipsWordsAndDuplicateLetters() {
+    val result = mapDigitalInkCandidates(listOf("Apple", "a", "A", "ß", "b", "c"), maxCandidates = 2)
+
+    assertNotNull(result)
+    assertEquals(listOf('A', 'B'), result!!.candidates.map { it.letter })
+  }
+
+  @Test
+  fun digitalInkMappingReturnsNullWithoutAsciiLetterCandidates() {
+    assertNull(mapDigitalInkCandidates(listOf("", "hello", "1", "你")))
+    assertNull(mapDigitalInkCandidates(listOf("a"), maxCandidates = 0))
   }
 }

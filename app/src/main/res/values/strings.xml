@@ -10,7 +10,7 @@
     <string name="onboarding_swipe_title">Write in the app area. Swipe at the margins.</string>
     <string name="onboarding_swipe_body">The app area only reads handwriting. Swipe in the side or bottom margins to turn pages.</string>
     <string name="onboarding_private_title">Nothing leaves this phone.</string>
-    <string name="onboarding_private_body">No accounts, ads, analytics or internet permission. Contacts are read only if you enable them.</string>
+    <string name="onboarding_private_body">No accounts, ads or analytics. Handwriting model download is optional; recognition runs on-device.</string>
     <string name="onboarding_start">Enter</string>
     <string name="onboarding_footer">Your wallpaper. Your apps. Your pace.</string>
 
@@ -20,6 +20,15 @@
     <string name="home_greeting_evening">Good evening</string>
     <string name="home_greeting_night">Still up?</string>
     <string name="home_now">NOW</string>
+    <string name="settings_handwriting_title">Handwriting recognition</string>
+    <string name="settings_handwriting_body">Optional English recognition model. About 20 MB; download uses the internet. Ink is recognized on this device.</string>
+    <string name="settings_handwriting_checking">Checking model…</string>
+    <string name="settings_handwriting_not_downloaded">Basic offline recognition is active.</string>
+    <string name="settings_handwriting_downloading">Downloading handwriting model…</string>
+    <string name="settings_handwriting_ready">Enhanced handwriting recognition is ready.</string>
+    <string name="settings_handwriting_failed">Download failed. Basic recognition is still available.</string>
+    <string name="settings_handwriting_download">Download enhanced recognition model</string>
+    <string name="settings_handwriting_retry">Try downloading again</string>
     <string name="home_on_device">ON DEVICE</string>
     <string name="home_scribble_hint">Write directly on the apps</string>
     <string name="home_scribble_reading">Reading…</string>
@@ -98,8 +107,8 @@
     <string name="control_home_body">Long-press your home screen, or choose below.</string>
     <string name="control_home_set">Choose home app</string>
     <string name="settings_privacy_title">PRIVATE BY NATURE</string>
-    <string name="control_privacy_body">Sage has no internet permission. Contacts are read only when you enable people search, and a widget is bound only when you add it. No accounts, ads, analytics, SDKs or crash trackers.</string>
-    <string name="control_privacy_network">No internet permission</string>
+    <string name="control_privacy_body">Internet access is used only when you request the handwriting model download. Recognition runs on this device. Contacts are read only when enabled, and widgets are bound only when added. No accounts, ads, analytics or crash trackers.</string>
+    <string name="control_privacy_network">Internet: optional handwriting model download only</string>
     <string name="control_privacy_tracker">No accounts, ads, analytics or trackers</string>
     <string name="control_privacy_local">Learning stays on this phone</string>
     <string name="control_privacy_permission">Only opt-in permissions</string>
@@ -118,7 +127,7 @@
     <string name="apps_search_web">Search %1$s for “%2$s”</string>
     <string name="apps_search_web_short">Web search</string>
     <string name="settings_search_title">SEARCH</string>
-    <string name="settings_search_body">Web search hands the query to your browser. Sage itself makes no network requests.</string>
+    <string name="settings_search_body">Web searches open in your browser. Sage uses network only when you request the handwriting model download.</string>
     <string name="settings_search_engine_title">Web search engine</string>
     <string name="settings_search_engine_body">Choose the engine for web search. SearXNG is first; add your own instance or any custom URL.</string>
     <string name="search_engine_active">Active</string>

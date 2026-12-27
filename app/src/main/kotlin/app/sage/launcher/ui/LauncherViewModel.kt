@@ -10,6 +10,7 @@ import app.sage.launcher.data.LauncherApp
 import app.sage.launcher.data.LauncherContact
 import app.sage.launcher.data.LauncherPreferences
 import app.sage.launcher.data.LauncherUiState
+import app.sage.launcher.data.HandwritingModelState
 import app.sage.launcher.data.NowItem
 import app.sage.launcher.data.NowLayout
 import app.sage.launcher.data.SearchEngines
@@ -24,6 +25,10 @@ import app.sage.launcher.data.WebShortcut
 import app.sage.launcher.data.WidgetBindRequest
 import app.sage.launcher.data.WidgetHostManager
 import app.sage.launcher.data.WidgetPlacement
+import app.sage.launcher.util.DigitalInkLetterRecognizer
+import app.sage.launcher.util.LetterRecognizer
+import app.sage.launcher.util.RecognitionResult
+import app.sage.launcher.util.StrokePoint
 import android.appwidget.AppWidgetProviderInfo
 import java.net.URI
 import java.time.ZoneId
@@ -41,6 +46,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
   private val contactsRepository = ContactRepository(application)
   private val store = UsageStore(application)
   private val widgetHost = WidgetHostManager(application)
+  private val handwritingRecognizer = DigitalInkLetterRecognizer()
   private var refreshJob: Job? = null
   private var contactsJob: Job? = null
 
@@ -61,12 +67,63 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
   val appWidgetHost get() = widgetHost.host
 
   override fun onCleared() {
+    handwritingRecognizer.close()
     widgetHost.stop()
     super.onCleared()
   }
 
   init {
     refreshApps()
+    refreshHandwritingModelState()
+  }
+
+  fun refreshHandwritingModelState() {
+    viewModelScope.launch {
+      val downloaded = handwritingRecognizer.isModelDownloaded()
+      _state.update {
+        if (it.handwritingModelState == HandwritingModelState.DOWNLOADING) {
+          it
+        } else {
+          it.copy(
+            handwritingModelState = when {
+              downloaded -> HandwritingModelState.READY
+              it.handwritingModelState == HandwritingModelState.FAILED -> HandwritingModelState.FAILED
+              else -> HandwritingModelState.NOT_DOWNLOADED
+            },
+          )
+        }
+      }
+    }
+  }
+
+  fun downloadHandwritingModel() {
+    if (_state.value.handwritingModelState == HandwritingModelState.DOWNLOADING) return
+    _state.update { it.copy(handwritingModelState = HandwritingModelState.DOWNLOADING) }
+    viewModelScope.launch {
+      val success = runCatching { handwritingRecognizer.downloadModel() }.isSuccess
+      _state.update {
+        it.copy(
+          handwritingModelState = if (success) HandwritingModelState.READY
+          else HandwritingModelState.FAILED,
+        )
+      }
+    }
+  }
+
+  suspend fun recognizeHandwriting(
+    strokes: List<List<StrokePoint>>,
+    areaLeft: Float,
+    areaTop: Float,
+    areaWidth: Float,
+    areaHeight: Float,
+  ): RecognitionResult? {
+    if (_state.value.handwritingModelState == HandwritingModelState.READY) {
+      val result = runCatching {
+        handwritingRecognizer.recognize(strokes, areaLeft, areaTop, areaWidth, areaHeight)
+      }.getOrNull()
+      if (result != null) return result
+    }
+    return LetterRecognizer.recognize(strokes)
   }
 
   /** Reloads the app drawer without a flashing spinner when a list is already present. */
@@ -98,6 +155,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
   /** Called when the launcher becomes visible again. */
   fun onHostResume() {
+    refreshHandwritingModelState()
     val current = _state.value
     if (current.preferences.contactsInSearch && !contactsRepository.hasPermission()) {
       val preferences = savePreferences { it.copy(contactsInSearch = false) }

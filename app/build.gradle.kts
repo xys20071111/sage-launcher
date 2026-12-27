@@ -6,6 +6,16 @@ plugins {
 android {
   namespace = "app.sage.launcher"
   compileSdk = 37
+
+  splits {
+    abi {
+      isEnable = true
+      reset()
+      include("arm64-v8a", "x86_64")
+      isUniversalApk = false
+    }
+  }
+
   defaultConfig {
     applicationId = "app.sage.launcher"
     minSdk = 26
@@ -67,6 +77,7 @@ dependencies {
   implementation(libs.androidx.compose.ui)
   implementation(libs.androidx.compose.foundation)
   implementation(libs.androidx.compose.ui.tooling.preview)
+  implementation(libs.mlkit.digital.ink)
   debugImplementation(libs.androidx.compose.ui.tooling)
   testImplementation(libs.junit)
 }

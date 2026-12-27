@@ -46,8 +46,8 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
@@ -70,7 +70,6 @@ import app.sage.launcher.ui.theme.InkShadow
 import app.sage.launcher.ui.theme.InkTextAction
 import app.sage.launcher.ui.theme.SageText
 import app.sage.launcher.ui.theme.SlidersIcon
-import app.sage.launcher.util.LetterRecognizer
 import app.sage.launcher.util.RecognitionResult
 import app.sage.launcher.util.StrokePoint
 import java.time.Instant
@@ -91,6 +90,7 @@ import kotlinx.coroutines.launch
 @Composable
 fun HomeScreen(
   state: LauncherUiState,
+  onRecognize: suspend (List<List<StrokePoint>>, Float, Float, Float, Float) -> RecognitionResult?,
   onLaunch: (NowItem) -> Unit,
   onOpenApps: () -> Unit,
   onOpenWidgets: () -> Unit,
@@ -141,15 +141,20 @@ fun HomeScreen(
   )
 
   var strokes by remember { mutableStateOf<List<List<Offset>>>(emptyList()) }
+  var strokeSamples by remember { mutableStateOf<List<List<StrokePoint>>>(emptyList()) }
   var activeStroke by remember { mutableStateOf<List<Offset>>(emptyList()) }
+  var activeStrokeSamples by remember { mutableStateOf<List<StrokePoint>>(emptyList()) }
   var reading by remember { mutableStateOf(false) }
   var recognition by remember { mutableStateOf<RecognitionResult?>(null) }
   var chosenLetter by remember { mutableStateOf<Char?>(null) }
   var pendingJob by remember { mutableStateOf<Job?>(null) }
   var writingZone by remember { mutableStateOf(Rect.Zero) }
+  var writingArea by remember { mutableStateOf(Rect.Zero) }
+  var gestureOrigin by remember { mutableStateOf(Offset.Zero) }
 
   val density = androidx.compose.ui.platform.LocalDensity.current
-  val minLengthPx = with(density) { 36.dp.toPx() }
+  // Small lowercase letters such as i and t have short total paths.
+  val minLengthPx = with(density) { 18.dp.toPx() }
   val inkWidthPx = with(density) { 4.2.dp.toPx() }
   val inkShadowWidthPx = with(density) { 8.5.dp.toPx() }
 
@@ -157,7 +162,9 @@ fun HomeScreen(
     pendingJob?.cancel()
     pendingJob = null
     strokes = emptyList()
+    strokeSamples = emptyList()
     activeStroke = emptyList()
+    activeStrokeSamples = emptyList()
     reading = false
     recognition = null
     chosenLetter = null
@@ -184,11 +191,14 @@ fun HomeScreen(
   BoxWithConstraints(
     modifier = modifier
       .fillMaxSize()
+      .onGloballyPositioned { gestureOrigin = it.positionInRoot() }
       .pointerInput(Unit) {
         awaitEachGesture {
           val down = awaitFirstDown(requireUnconsumed = false)
           val start = down.position
-          val writing = writingZone.contains(start)
+          val startInRoot = start + gestureOrigin
+          val startSample = StrokePoint(startInRoot.x, startInRoot.y, down.uptimeMillis)
+          val writing = writingZone.contains(startInRoot)
           var last = start
           var dragStarted = false
           var pageCandidate = false
@@ -210,10 +220,19 @@ fun HomeScreen(
                 reading = false
                 if (recognition != null || chosenLetter != null) {
                   strokes = emptyList()
+                  strokeSamples = emptyList()
                   recognition = null
                   chosenLetter = null
                 }
                 activeStroke = listOf(start, position)
+                activeStrokeSamples = listOf(
+                  startSample,
+                  StrokePoint(
+                    position.x + gestureOrigin.x,
+                    position.y + gestureOrigin.y,
+                    change.uptimeMillis,
+                  ),
+                )
               } else {
                 pageCandidate = dx >= dy
               }
@@ -222,6 +241,12 @@ fun HomeScreen(
               if (writing) {
                 change.consume()
                 activeStroke = activeStroke + position
+                activeStrokeSamples = activeStrokeSamples +
+                  StrokePoint(
+                    position.x + gestureOrigin.x,
+                    position.y + gestureOrigin.y,
+                    change.uptimeMillis,
+                  )
               } else if (pageCandidate) {
                 change.consume()
               } else {
@@ -233,36 +258,48 @@ fun HomeScreen(
           if (!dragStarted) return@awaitEachGesture
           if (writing) {
             val finished = activeStroke
+            val finishedSamples = activeStrokeSamples
             activeStroke = emptyList()
+            activeStrokeSamples = emptyList()
             if (finished.size >= 2) {
               val all: List<List<Offset>> = strokes + listOf(finished)
+              val allSamples = strokeSamples + listOf(finishedSamples)
               strokes = all
+              strokeSamples = allSamples
               if (totalLength(all) >= minLengthPx) {
                 reading = true
                 pendingJob = scope.launch {
                   delay(760)
-                  val points = all.map { stroke ->
-                    stroke.map { point -> StrokePoint(point.x, point.y) }
-                  }
-                  val result = LetterRecognizer.recognize(points)
+                  val area = writingArea
+                  val result = onRecognize(
+                    allSamples,
+                    area.left,
+                    area.top,
+                    area.width,
+                    area.height,
+                  )
                   reading = false
                   if (result != null) {
                     recognition = result
                     chosenLetter = result.best
                     strokes = emptyList()
+                    strokeSamples = emptyList()
                     if (hapticsEnabled) {
                       haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                     }
                   } else {
                     strokes = emptyList()
+                    strokeSamples = emptyList()
                   }
                   pendingJob = null
                 }
               } else {
                 strokes = emptyList()
+                strokeSamples = emptyList()
               }
             } else {
               strokes = emptyList()
+              strokeSamples = emptyList()
             }
           } else {
             val intent = HomeGestureClassifier.classifyPageSwipe(
@@ -275,7 +312,9 @@ fun HomeScreen(
               pendingJob = null
               reading = false
               strokes = emptyList()
+              strokeSamples = emptyList()
               activeStroke = emptyList()
+              activeStrokeSamples = emptyList()
               recognition = null
               chosenLetter = null
               if (intent == HomeGestureIntent.NextPage) currentOpenApps() else currentOpenWidgets()
@@ -335,7 +374,14 @@ fun HomeScreen(
                 modifier = Modifier
                   .fillMaxSize()
                   .onGloballyPositioned { coordinates ->
-                    writingZone = coordinates.boundsInRoot()
+                    val origin = coordinates.positionInRoot()
+                    writingZone = Rect(
+                      left = origin.x,
+                      top = origin.y,
+                      right = origin.x + coordinates.size.width,
+                      bottom = origin.y + coordinates.size.height,
+                    )
+                    writingArea = writingZone
                   },
               ) {
                 val grid = calculateHomeGridMetrics(
@@ -382,8 +428,15 @@ fun HomeScreen(
             modifier = Modifier
               .fillMaxSize()
               .onGloballyPositioned { coordinates ->
-                writingZone = coordinates.boundsInRoot()
-              },
+                val origin = coordinates.positionInRoot()
+                writingZone = Rect(
+                  left = origin.x,
+                  top = origin.y,
+                  right = origin.x + coordinates.size.width,
+                  bottom = origin.y + coordinates.size.height,
+                )
+                writingArea = writingZone
+                },
           ) {
             val grid = calculateHomeGridMetrics(
               widthDp = maxWidth.value,

@@ -15,9 +15,10 @@ data class WebSearchEngine(
 )
 
 /**
- * Web search is a browser hand-off: Sage itself has no INTERNET permission and
- * never fetches suggestions. Users can choose any template, which makes a
- * personal SearXNG instance a first-class option.
+ * Web search is a browser hand-off: Sage itself never fetches suggestions.
+ * Users can choose any template, which makes a personal SearXNG instance a
+ * first-class option. Network is only used by the separately opted-in handwriting
+ * model download.
  */
 object SearchEngines {
   const val DEFAULT_ID = "builtin:searxng"

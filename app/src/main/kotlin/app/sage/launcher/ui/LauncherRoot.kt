@@ -190,6 +190,7 @@ fun SageApp(
 
         HOME_PAGE -> HomeScreen(
           state = state,
+          onRecognize = viewModel::recognizeHandwriting,
           onLaunch = { item -> launchItem(item) },
           onOpenApps = { showApps() },
           onOpenWidgets = { showWidgets() },
@@ -233,6 +234,7 @@ fun SageApp(
         onAddWebShortcut = viewModel::addWebShortcut,
         onRemoveWebShortcut = viewModel::removeWebShortcut,
         onForgetLearning = viewModel::forgetLearning,
+        onDownloadHandwritingModel = viewModel::downloadHandwritingModel,
       )
     }
   }

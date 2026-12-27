@@ -10,7 +10,7 @@
     <string name="onboarding_swipe_title">应用区手写，留白处切页。</string>
     <string name="onboarding_swipe_body">应用区只识别手写；从两侧或底部留白横滑即可切换页面。</string>
     <string name="onboarding_private_title">一切只留在本机。</string>
-    <string name="onboarding_private_body">没有账号、广告、分析统计或联网权限；只有你主动开启时才会读取联系人。</string>
+    <string name="onboarding_private_body">没有账号、广告或分析统计。手写模型可选下载，识别在本机完成。</string>
     <string name="onboarding_start">进入</string>
     <string name="onboarding_footer">你的壁纸，你的应用，你的节奏。</string>
 
@@ -20,6 +20,15 @@
     <string name="home_greeting_evening">晚上好</string>
     <string name="home_greeting_night">还没睡？</string>
     <string name="home_now">此刻</string>
+    <string name="settings_handwriting_title">手写识别</string>
+    <string name="settings_handwriting_body">可选的英文识别模型，约 20 MB；下载需要联网，笔迹只在本机识别。</string>
+    <string name="settings_handwriting_checking">正在检查模型…</string>
+    <string name="settings_handwriting_not_downloaded">当前使用基础离线识别。</string>
+    <string name="settings_handwriting_downloading">正在下载手写识别模型…</string>
+    <string name="settings_handwriting_ready">增强手写识别已就绪。</string>
+    <string name="settings_handwriting_failed">下载失败，仍可使用基础识别。</string>
+    <string name="settings_handwriting_download">下载增强识别模型</string>
+    <string name="settings_handwriting_retry">重新尝试下载</string>
     <string name="home_on_device">仅限本机</string>
     <string name="home_scribble_hint">直接在应用上写字母</string>
     <string name="home_scribble_reading">正在识别…</string>
@@ -98,8 +107,8 @@
     <string name="control_home_body">长按主屏幕，或点击下方按钮进行选择。</string>
     <string name="control_home_set">选择主屏幕应用</string>
     <string name="settings_privacy_title">隐私优先</string>
-    <string name="control_privacy_body">Sage 不申请联网权限。只有你开启联系人搜索时才读取通讯录，只有你添加小组件时才绑定小组件。没有账号、广告、分析统计、第三方 SDK 或崩溃上报。</string>
-    <string name="control_privacy_network">没有联网权限</string>
+    <string name="control_privacy_body">只有你主动下载手写模型时才会联网；笔迹识别在本机完成。只有开启联系人搜索时才读取通讯录，只有添加小组件时才绑定。没有账号、广告、分析统计或崩溃上报。</string>
+    <string name="control_privacy_network">联网仅用于可选的手写模型下载</string>
     <string name="control_privacy_tracker">没有账号、广告、分析统计或追踪器</string>
     <string name="control_privacy_local">学习数据留在本机</string>
     <string name="control_privacy_permission">仅在主动开启时申请权限</string>
@@ -118,7 +127,7 @@
     <string name="apps_search_web">用 %1$s 搜索“%2$s”</string>
     <string name="apps_search_web_short">网页搜索</string>
     <string name="settings_search_title">搜索</string>
-    <string name="settings_search_body">网页搜索会交给浏览器处理，Sage 自身不会发起任何网络请求。</string>
+    <string name="settings_search_body">网页搜索会交给浏览器处理；Sage 仅在你主动下载手写模型时联网。</string>
     <string name="settings_search_engine_title">网页搜索引擎</string>
     <string name="settings_search_engine_body">选择默认搜索引擎。SearXNG 排在第一位，也可添加自己的实例或任意自定义地址。</string>
     <string name="search_engine_active">当前</string>

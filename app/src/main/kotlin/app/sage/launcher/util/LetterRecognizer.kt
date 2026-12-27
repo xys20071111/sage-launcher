@@ -8,7 +8,12 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sqrt
 
-data class StrokePoint(val x: Float, val y: Float)
+data class StrokePoint(
+  val x: Float,
+  val y: Float,
+  /** Monotonic milliseconds since boot; used by temporal ink models. */
+  val timestampMillis: Long = 0L,
+)
 
 data class LetterScore(val letter: Char, val score: Float)
 

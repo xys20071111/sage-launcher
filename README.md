@@ -2,7 +2,7 @@
 
 Sage 是一个 Android 启动器。应用、联系人与网页快捷方式都可以从这里或一次统一搜索中抵达。想找什么，写下一个首字母就行。
 
-`Android 8.0+` · `Kotlin + Jetpack Compose` · `release 约 1.3 MB` · `无联网权限`
+`Android 8.0+` · `Kotlin + Jetpack Compose` · `arm64-v8a / x86_64 分 ABI APK` · `可选手写模型下载`
 
 > 原始设计来自 Nokia Z Launcher
 
@@ -20,9 +20,9 @@ Sage 是一个 Android 启动器。应用、联系人与网页快捷方式都可
 | 界面风格 | 白墨 + 浅绿强调色、深色玻璃覆层 |
 | 页面结构 | `[ 小组件 ] — [ 主页 · 此刻 ] — [ 应用 ]`，横向三页 |
 | 核心交互 | 在应用区直接手写首字母；在留白处横滑切页；统一搜索应用 / 联系人 / 网页 |
-| 数据与隐私 | 全部本机保存；无 `INTERNET` 权限；联系人仅在主动开启时读取；系统备份关闭 |
-| 发布包 | [`dist/sage-2.4.0-release.apk`](dist/sage-2.4.0-release.apk)，约 1.3 MB |
-| 单元测试 | 43 项，覆盖排序、手势、网格、搜索模板、手写模板、图标包解析与小组件重叠 |
+| 数据与隐私 | 识别与数据本机处理；联网仅用于用户主动下载手写模型；联系人仅在主动开启时读取；系统备份关闭 |
+| 发布包 | arm64-v8a 与 x86_64 两个独立 APK，不生成 universal APK |
+| 单元测试 | 53 项，覆盖排序、手势、网格、搜索模板、手写模板与 Digital Ink 候选映射、图标包解析及小组件重叠 |
 
 ---
 
@@ -98,8 +98,9 @@ Sage 是一个 Android 启动器。应用、联系人与网页快捷方式都可
 
 “此刻”网格本身就是手写面：直接在应用区写应用、联系人或网站名称的首字母即可。
 
-- **识别范围**：A–Z 拉丁大写字母模板。中文名称通过平台 ICU 在本机转写为拼音后取首字母，例如“设置”的手写首字母是 `S`；在应用页输入 `SZ` 也能通过拼音首字母命中它。
-- **完全自研、离线**：模板归一化、重采样到 24×24 网格，用对称 Chamfer 距离匹配；模板点为项目自写，不依赖在线识别服务或第三方识别库。
+- **识别范围**：A–Z 拉丁字母。中文名称通过平台 ICU 在本机转写为拼音后取首字母，例如“设置”的手写首字母是 `S`；在应用页输入 `SZ` 也能通过拼音首字母命中它。
+- **增强识别（可选）**：设置中可主动下载 ML Kit English Digital Ink 模型（约 20 MB）。模型就绪后优先使用 ML Kit 在本机识别，并支持小写字母；未下载、失败或没有可用候选时回退到内置离线 A–Z 模板识别。
+- **隐私**：模型下载需要联网；笔画和识别过程留在设备上，不会上传手写内容。未主动下载时，内置识别器可完全离线工作。
 - **多笔画**：同一字母可拆成多笔书写；单笔结束后等待 760ms 再识别，等待期间可以继续写下一笔，后续笔画会累积而不会被当作新手势清空。
 - **候选与修正**：识别成功通常给出 3 个候选字母，可在页头点选其他候选；相似字母（例如 `T / Z / I`）并列显示，不会强行只选一个。“清除”恢复“此刻”网格。
 - **结果范围**：该首字母下的应用、联系人与网页快捷方式；固定项优先。内容较多时可“查看全部”进入应用页搜索，或“改用键盘”把当前字母带入搜索框。
@@ -116,11 +117,11 @@ Sage 是一个 Android 启动器。应用、联系人与网页快捷方式都可
 - 应用名、拼音转写键与首字母在加载时一次性计算并缓存；联系人仅在授权并开启后参与搜索；网页快捷方式只做本地匹配与浏览器交接。
 - 打开应用、联系人或网页会记录本机使用历史，供“此刻”排序使用。
 
-应用图标由 `AppRepository` 在 IO 线程预解码为 192×192 位图，并交给统一的样式 / 缓存层；应用页、主页“此刻”、搜索结果与长按面板都直接绘制缓存的图片。Release 构建启用 R8 minify 与资源裁剪，APK 约 1.3 MB。
+应用图标由 `AppRepository` 在 IO 线程预解码为 192×192 位图，并交给统一的样式 / 缓存层；应用页、主页“此刻”、搜索结果与长按面板都直接绘制缓存的图片。Release 构建启用 R8 minify 与资源裁剪；ML Kit 只为 `arm64-v8a` 和 `x86_64` 两种 ABI 生成 APK。
 
 ### 4. 网页搜索：只做浏览器交接
 
-Sage 不申请 `INTERNET` 权限，也不内置网页视图、代理、API key 或在线搜索建议。网页搜索是纯粹的浏览器交接：Sage 把搜索词编码进当前搜索引擎模板，再用系统浏览器打开。
+Sage 只在用户主动下载可选的 ML Kit 手写识别模型时使用 `INTERNET` 权限，不内置网页视图、代理、API key 或在线搜索建议。网页搜索是纯粹的浏览器交接：Sage 把搜索词编码进当前搜索引擎模板，再用系统浏览器打开。
 
 - **默认引擎**：SearXNG，内置模板 `https://searx.be/search?q=%s`；
 - **其他内置引擎**：DuckDuckGo、Bing、Google、百度；
@@ -186,7 +187,7 @@ Sage 不申请 `INTERNET` 权限，也不内置网页视图、代理、API key �
 - **搜索**：引擎列表与当前项、添加 / 移除自定义引擎、添加 SearXNG 实例、联系人搜索开关、网页快捷方式管理；
 - **外观**：打开系统 `ACTION_SET_WALLPAPER`；
 - **主屏幕应用**：显示当前是否为默认主屏，并打开系统 `ACTION_HOME_SETTINGS`；
-- **隐私**：无联网权限、无账号 / 广告 / 分析 / 追踪器、学习数据留在本机、仅在主动开启时申请权限；
+- **隐私**：联网仅用于用户主动下载手写模型、无账号 / 广告 / 分析 / 追踪器、学习数据留在本机、仅在主动开启时申请权限；
 - **关于**：版本与实现说明。
 
 网页快捷方式、通用搜索引擎与 SearXNG 实例的表单都是自绘玻璃输入框；返回键先关闭最上层的自绘对话框 / 确认框，再关闭设置面板。
@@ -195,25 +196,30 @@ Sage 不申请 `INTERNET` 权限，也不内置网页视图、代理、API key �
 
 ## 隐私与权限
 
-`launcher/` 的 Manifest 显式声明两项权限；合并后的 release APK 另含一项 AndroidX 自动生成的签名级权限：
+Manifest 显式声明 `READ_CONTACTS`、`BIND_APPWIDGET` 与 `INTERNET`；ML Kit 下载组件还会在合并 APK 中加入网络状态、前台服务、启动接收器与唤醒锁权限，AndroidX 另加入签名级动态接收器权限：
 
 | 权限 | 用途 | 触发方式 |
 | --- | --- | --- |
 | `android.permission.READ_CONTACTS` | 可选的“在搜索中显示联系人” | 仅当用户在设置中打开该开关时弹出系统运行时授权；默认未授权 |
 | `android.permission.BIND_APPWIDGET` | 绑定桌面小组件 | 用户选择小组件时由系统绑定确认流程处理 |
+| `android.permission.INTERNET` | 下载可选的 ML Kit 手写识别模型 | 仅用户在设置中点按“下载增强识别模型”时发起；笔迹识别本身在本机完成 |
+| `android.permission.ACCESS_NETWORK_STATE` | ML Kit 模型下载管理 | 由依赖下载组件判断网络状态 |
+| `android.permission.FOREGROUND_SERVICE` | ML Kit 模型下载管理 | 由依赖下载组件管理模型下载 |
+| `android.permission.RECEIVE_BOOT_COMPLETED` | ML Kit 模型下载管理 | 由依赖下载组件恢复已请求的下载任务 |
+| `android.permission.WAKE_LOCK` | ML Kit 模型下载管理 | 由依赖下载组件保障下载任务执行 |
 | `app.sage.launcher.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION` | AndroidX 为限制动态广播接收器自动添加的签名级保护权限 | 不是额外能力，不需要用户授权，也不访问数据 |
 
-明确**没有**：`INTERNET`、定位、短信 / 彩信、通话记录、日历、账户、浏览器历史、使用情况访问、悬浮窗、唤醒锁、通知等权限。`allowBackup=false`、`fullBackupContent=false`，系统备份不会备份本机数据。
+明确**没有**：定位、短信 / 彩信、通话记录、日历、账户、浏览器历史、使用情况访问、悬浮窗、通知等权限。`INTERNET` 仅供用户主动下载手写识别模型；网页搜索交给系统浏览器。`WAKE_LOCK` 由 ML Kit 下载组件声明，用于模型下载管理。`allowBackup=false`、`fullBackupContent=false`，系统备份不会备份本机数据。
 
-没有账号体系、广告、分析统计、崩溃上报或第三方追踪 SDK；显式依赖只有 AndroidX / Jetpack Compose / JUnit。以下内容都留在本机：
+没有账号体系、广告、分析统计、崩溃上报或第三方追踪 SDK；显式依赖包括 AndroidX、Jetpack Compose、ML Kit Digital Ink 与 JUnit。以下内容都留在本机：
 
 - 应用 / 联系人 / 网页的打开记录、固定项与偏好设置（`SharedPreferences`）；
 - 搜索引擎、SearXNG 实例与网页快捷方式；
 - 小组件 id 与摆放坐标；
 - 图标风格与图标包渲染缓存（应用缓存目录）；
-- 手写识别模板与笔画匹配过程（纯内存）。
+- 手写识别过程（纯内存）；可选 ML Kit 英文模型保存在本机应用数据中。
 
-网页搜索最终由系统浏览器发起；Sage 自身不联网，因此没有跨设备同步，也没有云端学习。
+网页搜索最终由系统浏览器发起；Sage 不上传手写笔画，也没有跨设备同步或云端学习。
 
 ---
 
@@ -224,8 +230,10 @@ Sage 不申请 `INTERNET` 权限，也不内置网页视图、代理、API key �
 设备要求 Android 8.0（API 26）及以上。允许安装未知来源应用后：
 
 ```bash
-adb install -r dist/sage-2.4.0-release.apk
+adb install -r app/build/outputs/apk/release/app-arm64-v8a-release.apk
 ```
+
+`arm64-v8a` 适用于 ARM64 手机和平板；`x86_64` 适用于 x86_64 设备或模拟器。按目标设备选择对应 APK。
 
 安装后在系统“默认应用 → 主屏幕应用”中选择 Sage，或在 Sage 的设置 → 主屏幕应用 中跳转到系统选择页。
 
@@ -237,7 +245,7 @@ adb install -r dist/sage-2.4.0-release.apk
 cd launcher
 ./gradlew :app:testDebugUnitTest
 ./gradlew :app:assembleRelease
-adb install -r app/build/outputs/apk/release/app-release.apk
+adb install -r app/build/outputs/apk/release/app-arm64-v8a-release.apk
 ```
 
 开发调试也可以生成 debug 包：
@@ -251,11 +259,12 @@ adb install -r app/build/outputs/apk/release/app-release.apk
 - release 配置启用 R8 minify 与 `shrinkResources`，并复用工程 debug 签名以便本地覆盖安装评估；正式发布前请替换为独立的发布密钥。
 - 本地构建关闭了 `android.lint.checkReleaseBuilds`，避免离线环境下载 lint 依赖；有网络的 CI 可以单独运行 lint。
 - AGP 9.0.1 会提示 compileSdk 37 超出其测试范围（最高测试到 36.1），构建仍然成功。
-- debug APK 约 9–10 MB，滚动性能明显不如 release；不要用 debug 包做性能结论。
+- ABI 拆分只输出 `arm64-v8a` 与 `x86_64`，不构建 `armeabi-v7a`、`x86` 或 universal APK。
+- Debug APK 的性能明显不如 Release；不要用 Debug 包做性能结论。
 
 ### 单元测试
 
-`launcher/app/src/test/kotlin/app/sage/launcher/` 下共 43 项：
+`launcher/app/src/test/kotlin/app/sage/launcher/` 下共 53 项：
 
 | 测试类 | 数量 | 覆盖 |
 | --- | --- | --- |
@@ -263,8 +272,8 @@ adb install -r app/build/outputs/apk/release/app-release.apk
 | `HomeGestureClassifierTest` | 5 | 手写区外左右切页方向、最小位移、对角手势不误判 |
 | `HomeGridMetricsTest` | 4 | 五种布局返回固定行列、5×5 图标可容纳、紧凑场景缩放 |
 | `SearchEnginesTest` | 7 | SearXNG 默认、URL 构建、模板校验、实例规范化、自定义引擎选择与回退 |
-| `StarterAppsTest` | 3 | 冷启动补充、排除项与限额 |
-| `LetterRecognizerTest` | 9 | 手写模板与多笔画识别 |
+| `StarterAppsTest` | 4 | 冷启动补充、排除项、限额与资料副本身份 |
+| `LetterRecognizerTest` | 18 | 手写模板、多笔画、常见混淆、Digital Ink 大小写候选映射 |
 | `WidgetOverlapTest` | 3 | 重叠判定、从重叠中拉出 / 防止进入重叠、重叠自动解析 |
 | `IconPackParsingTest` | 3 | 相对 Activity 名补全、ComponentInfo 解析、drawable 资源名前缀清理 |
 
@@ -273,7 +282,7 @@ adb install -r app/build/outputs/apk/release/app-release.apk
 ## 已知限制
 
 - **主页手写区与切页带分离是明确取舍**：手写只在应用 / 手写区内生效；主页切页必须从顶部、两侧或底部留白起手，不再支持在应用区内的全屏单指滑动。这是为了解决 `T` 等字母竖笔与翻页的冲突。
-- **手写只覆盖 A–Z 拉丁大写字母模板**：中文标签需要写拼音首字母；相似字母会并列显示候选，不会强行只选一个。
+- **内置手写模板只覆盖 A–Z 拉丁大写字母**：下载可选 ML Kit 英文模型后可识别更多大小写写法；中文标签仍需要写拼音首字母。
 - **三页是线性排列**：从应用页到小组件页需要经过主页。
 - **联系人与网页快捷方式不能固定**：它们通过实际打开记录进入“此刻”；固定菜单目前只提供给应用。
 - **关闭“根据打开记录排序”不等于清空历史**：它只停止让非固定项凭历史进入“此刻”；固定项之间仍会参考已有打开记录排序，直到在“本机学习”中清除学习数据。
@@ -281,7 +290,7 @@ adb install -r app/build/outputs/apk/release/app-release.apk
 - **小组件画布是当前可见页面内的自由画布**，不是无限滚动画布；空间不足时需要缩小或重叠。部分提供方需要自己的配置 Activity，Sage 不接管该流程；如果某个 `RemoteViews` 内部吞掉横向触摸，需要从小组件以外的区域滑动。
 - **图标包支持范围限于 `appfilter.xml`**：不支持 Iconback / iconupon / iconmask 等旧式回退蒙版；图标包图标保持提供方原始形状，不做圆角归一。
 - **默认 SearXNG 公共实例由第三方维护**：`searx.be` 的可用性不受 Sage 控制，建议在设置里添加自己的实例。Sage 不内置代理、不内置 API key，也不联网获取实例列表。
-- **网页搜索依赖系统浏览器**：设备没有安装浏览器时，交接会安静失败；Sage 不申请联网权限，因此不提供内置网页视图。
+- **网页搜索依赖系统浏览器**：设备没有安装浏览器时，交接会安静失败；Sage 不提供内置网页视图。
 - **兼容性验证基于 Android 12 真机**：主要验证设备为 1080×2400 的 Huawei Android 12（SDK 31）；其他 OEM 的桌面、小组件、权限对话框和手势导航行为可能不同。
 - **以手机为主要目标**：当前没有针对平板、折叠屏或大屏设备的专门布局优化；横屏会切换为左右分栏。
 - **Release 使用工程 debug 签名**：未配置正式发布签名；AGP 9.0.1 对 compileSdk 37 有兼容性提示，但构建成功。
@@ -323,5 +332,5 @@ launcher/app/src/main/kotlin/app/sage/launcher/
     └── LetterRecognizer.kt     离线 A–Z 笔画匹配
 
 launcher/app/src/test/kotlin/app/sage/launcher/
-└── 8 个测试类，共 43 项单元测试
+└── 8 个测试类，共 53 项单元测试
 ```

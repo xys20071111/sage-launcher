@@ -54,6 +54,7 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import app.sage.launcher.R
 import app.sage.launcher.data.InstalledIconPack
+import app.sage.launcher.data.HandwritingModelState
 import app.sage.launcher.data.LauncherUiState
 import app.sage.launcher.data.NowLayout
 import app.sage.launcher.data.SearchEngines
@@ -90,6 +91,7 @@ fun SettingsPanel(
   onAddWebShortcut: (String, String) -> Boolean,
   onRemoveWebShortcut: (String) -> Unit,
   onForgetLearning: () -> Unit,
+  onDownloadHandwritingModel: () -> Unit,
 ) {
   val context = LocalContext.current
   val colors = Ink.colors
@@ -204,6 +206,49 @@ fun SettingsPanel(
         }
 
         SettingsLabel(stringResource(R.string.settings_section_now))
+        SageText(
+          text = stringResource(R.string.settings_handwriting_title),
+          style = Ink.type.item,
+          color = colors.ink,
+        )
+        Spacer(Modifier.height(3.dp))
+        SageText(
+          text = stringResource(R.string.settings_handwriting_body),
+          style = Ink.type.bodySmall,
+          color = colors.inkDim,
+        )
+        Spacer(Modifier.height(7.dp))
+        val handwritingStatus = when (state.handwritingModelState) {
+          HandwritingModelState.CHECKING -> R.string.settings_handwriting_checking
+          HandwritingModelState.NOT_DOWNLOADED -> R.string.settings_handwriting_not_downloaded
+          HandwritingModelState.DOWNLOADING -> R.string.settings_handwriting_downloading
+          HandwritingModelState.READY -> R.string.settings_handwriting_ready
+          HandwritingModelState.FAILED -> R.string.settings_handwriting_failed
+        }
+        SageText(
+          text = stringResource(handwritingStatus),
+          style = Ink.type.bodySmall,
+          color = if (state.handwritingModelState == HandwritingModelState.FAILED) colors.accent
+          else colors.inkMute,
+        )
+        if (state.handwritingModelState == HandwritingModelState.NOT_DOWNLOADED ||
+          state.handwritingModelState == HandwritingModelState.FAILED
+        ) {
+          Spacer(Modifier.height(3.dp))
+          InkTextAction(
+            text = stringResource(
+              if (state.handwritingModelState == HandwritingModelState.FAILED) {
+                R.string.settings_handwriting_retry
+              } else {
+                R.string.settings_handwriting_download
+              },
+            ),
+            onClick = onDownloadHandwritingModel,
+            color = colors.accent,
+            style = Ink.type.label,
+          )
+        }
+        Spacer(Modifier.height(12.dp))
         InkToggleRow(
           title = stringResource(R.string.control_smart_title),
           subtitle = stringResource(R.string.control_smart_body),

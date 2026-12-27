@@ -5,10 +5,12 @@
     <!--
       READ_CONTACTS is requested at runtime only when the user turns on people
       search. BIND_APPWIDGET is needed to bind a widget, and the system shows
-      its own confirmation. There is deliberately no INTERNET permission.
+      its own confirmation. INTERNET is used only after the user explicitly
+      requests the optional handwriting model download; recognition is local.
     -->
     <uses-permission android:name="android.permission.READ_CONTACTS" />
     <uses-permission android:name="android.permission.BIND_APPWIDGET" />
+    <uses-permission android:name="android.permission.INTERNET" />
 
     <queries>
         <intent>
