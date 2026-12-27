@@ -1,5 +1,6 @@
 package app.sage.launcher.util
 
+import java.util.ArrayDeque
 import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.hypot
@@ -32,6 +33,8 @@ object LetterRecognizer {
   const val GRID = 24
   private const val MARGIN = 3f
   private const val BRUSH_RADIUS = 0.92f
+  private const val EXTREME_ASPECT_RATIO = 0.22f
+  private const val HOLE_MISMATCH_COST = 0.42f
   private const val MAX_CANDIDATES = 3
 
   private data class Pt(val x: Float, val y: Float)
@@ -40,6 +43,7 @@ object LetterRecognizer {
     val letter: Char,
     val mask: BooleanArray,
     val distanceField: FloatArray,
+    val holeCount: Int,
   )
 
   private val templates: List<Template> by lazy {
@@ -47,7 +51,7 @@ object LetterRecognizer {
       variants.map { strokes ->
         val mask = rasterize(strokes)
           ?: error("Invalid stroke template for $letter")
-        Template(letter, mask, distanceTransform(mask))
+        Template(letter, mask, distanceTransform(mask), countHoles(mask))
       }
     }
   }
@@ -68,12 +72,14 @@ object LetterRecognizer {
 
     val inputMask = rasterize(sanitized) ?: return null
     val inputDistance = distanceTransform(inputMask)
+    val inputHoles = countHoles(inputMask)
 
     val bestByLetter = LinkedHashMap<Char, Float>()
     for (template in templates) {
       val toTemplate = meanDistance(inputMask, template.distanceField)
       val fromTemplate = meanDistance(template.mask, inputDistance)
-      val similarity = 1f / (1f + toTemplate + fromTemplate)
+      val topologyCost = kotlin.math.abs(inputHoles - template.holeCount) * HOLE_MISMATCH_COST
+      val similarity = 1f / (1f + toTemplate + fromTemplate + topologyCost)
       val previous = bestByLetter[template.letter]
       if (previous == null || similarity > previous) {
         bestByLetter[template.letter] = similarity
@@ -108,12 +114,20 @@ object LetterRecognizer {
     if (!width.isFinite() || !height.isFinite()) return null
     if (width <= 0.001f && height <= 0.001f) return null
 
-    // Normalize each axis independently. This keeps the recognizer tolerant of
-    // naturally narrow or wide handwriting while preserving whether a stroke
-    // spans the full width (as in H) or is a single centered line (as in I).
+    // Fit ordinary letters to the canvas on each axis. A tiny wobble on an
+    // almost straight line can otherwise be stretched into a false diagonal,
+    // so keep uniform scale only for extremely elongated bounds.
     val inner = GRID - 2f * MARGIN
-    val scaleX = if (width > 0.001f) inner / width else 1f
-    val scaleY = if (height > 0.001f) inner / height else 1f
+    var scaleX = if (width > 0.001f) inner / width else 1f
+    var scaleY = if (height > 0.001f) inner / height else 1f
+    if (width > 0.001f && height > 0.001f) {
+      val aspectRatio = width / height
+      if (aspectRatio < EXTREME_ASPECT_RATIO) {
+        scaleX = scaleY
+      } else if (aspectRatio > 1f / EXTREME_ASPECT_RATIO) {
+        scaleY = scaleX
+      }
+    }
     val offsetX = (GRID - width * scaleX) / 2f - minX * scaleX
     val offsetY = (GRID - height * scaleY) / 2f - minY * scaleY
 
@@ -207,6 +221,63 @@ object LetterRecognizer {
       count++
     }
     return if (count == 0) 1_000f else sum / count
+  }
+
+  /** Counts enclosed background regions, a useful structural cue for O, P, B, D and A. */
+  private fun countHoles(mask: BooleanArray): Int {
+    val exterior = BooleanArray(mask.size)
+    val queue = ArrayDeque<Int>()
+
+    fun addExterior(index: Int) {
+      if (!mask[index] && !exterior[index]) {
+        exterior[index] = true
+        queue.addLast(index)
+      }
+    }
+
+    for (x in 0 until GRID) {
+      addExterior(x)
+      addExterior((GRID - 1) * GRID + x)
+    }
+    for (y in 0 until GRID) {
+      addExterior(y * GRID)
+      addExterior(y * GRID + GRID - 1)
+    }
+    floodBackground(mask, exterior, queue)
+
+    var holes = 0
+    for (index in mask.indices) {
+      if (mask[index] || exterior[index]) continue
+      holes++
+      exterior[index] = true
+      queue.addLast(index)
+      floodBackground(mask, exterior, queue)
+    }
+    return holes
+  }
+
+  private fun floodBackground(mask: BooleanArray, visited: BooleanArray, queue: ArrayDeque<Int>) {
+    while (queue.isNotEmpty()) {
+      val index = queue.removeFirst()
+      val x = index % GRID
+      val y = index / GRID
+      if (x > 0) enqueueBackground(index - 1, mask, visited, queue)
+      if (x < GRID - 1) enqueueBackground(index + 1, mask, visited, queue)
+      if (y > 0) enqueueBackground(index - GRID, mask, visited, queue)
+      if (y < GRID - 1) enqueueBackground(index + GRID, mask, visited, queue)
+    }
+  }
+
+  private fun enqueueBackground(
+    index: Int,
+    mask: BooleanArray,
+    visited: BooleanArray,
+    queue: ArrayDeque<Int>,
+  ) {
+    if (!mask[index] && !visited[index]) {
+      visited[index] = true
+      queue.addLast(index)
+    }
   }
 
   /** Stroke templates authored for this project. Coordinates are arbitrary units. */

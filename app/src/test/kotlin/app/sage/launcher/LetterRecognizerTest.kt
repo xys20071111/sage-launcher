@@ -53,6 +53,105 @@ class LetterRecognizerTest {
   }
 
   @Test
+  fun recognizesSlightlyWanderingVerticalIWithoutStretchingIt() {
+    assertReads(
+      'I',
+      stroke(
+        49f to 5f,
+        53f to 20f,
+        47f to 35f,
+        54f to 50f,
+        48f to 65f,
+        52f to 80f,
+        50f to 95f,
+      ),
+    )
+  }
+
+  @Test
+  fun recognizesTwoLoopBUsingItsEnclosedRegions() {
+    assertReads(
+      'B',
+      stroke(10f to 5f, 10f to 100f),
+      stroke(
+        10f to 5f,
+        50f to 5f,
+        75f to 13f,
+        90f to 28f,
+        83f to 42f,
+        60f to 50f,
+        10f to 52f,
+      ),
+      stroke(
+        10f to 52f,
+        55f to 52f,
+        80f to 60f,
+        92f to 75f,
+        83f to 90f,
+        58f to 99f,
+        10f to 100f,
+      ),
+    )
+  }
+
+  @Test
+  fun distinguishesEFromFByItsLowerBar() {
+    assertReads(
+      'E',
+      stroke(10f to 5f, 10f to 100f),
+      stroke(10f to 5f, 90f to 5f),
+      stroke(10f to 52f, 68f to 52f),
+      stroke(10f to 100f, 90f to 100f),
+    )
+    assertReads(
+      'F',
+      stroke(10f to 5f, 10f to 100f),
+      stroke(10f to 5f, 90f to 5f),
+      stroke(10f to 52f, 68f to 52f),
+    )
+  }
+
+  @Test
+  fun distinguishesPFromRByItsDiagonalLeg() {
+    val stem = stroke(10f to 5f, 10f to 100f)
+    val bowl = stroke(
+      10f to 5f,
+      55f to 5f,
+      80f to 15f,
+      90f to 30f,
+      82f to 45f,
+      60f to 52f,
+      10f to 52f,
+    )
+    assertReads('P', stem, bowl)
+    assertReads('R', stem, bowl, stroke(50f to 52f, 94f to 100f))
+  }
+
+  @Test
+  fun distinguishesJFromUByItsLeftStem() {
+    assertReads(
+      'J',
+      stroke(75f to 5f, 75f to 68f, 66f to 88f, 48f to 98f, 27f to 98f, 10f to 87f, 6f to 74f),
+    )
+    assertReads(
+      'U',
+      stroke(10f to 5f, 10f to 68f, 18f to 88f, 34f to 98f, 52f to 100f, 70f to 98f, 87f to 88f, 95f to 68f, 95f to 5f),
+    )
+  }
+
+  @Test
+  fun distinguishesWFromMByItsValleys() {
+    assertReads(
+      'W',
+      stroke(5f to 5f, 25f to 98f, 50f to 48f, 75f to 98f, 95f to 5f),
+    )
+    assertReads(
+      'M',
+      stroke(5f to 98f, 5f to 5f, 50f to 56f, 95f to 5f, 95f to 98f),
+    )
+  }
+
+  @Test
   fun recognizesThreeStrokeH() {
     assertReads(
       'H',
