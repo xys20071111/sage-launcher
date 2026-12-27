@@ -96,6 +96,9 @@ fun HomeScreen(
   onOpenWidgets: () -> Unit,
   onTypeInstead: (query: String, focus: Boolean) -> Unit,
   onOpenSettings: () -> Unit,
+  onOpenCalendar: () -> Unit,
+  onOpenClock: () -> Unit,
+  onWallpaperTap: (Float, Float) -> Unit,
   modifier: Modifier = Modifier,
 ) {
   val context = LocalContext.current
@@ -202,12 +205,14 @@ fun HomeScreen(
           var last = start
           var dragStarted = false
           var pageCandidate = false
+          var tapConsumed = down.isConsumed
           if (writing) {
             // Nothing is cleared until movement passes touch slop, so taps are untouched.
           }
           while (true) {
             val event = awaitPointerEvent()
             val change = event.changes.firstOrNull { it.id == down.id } ?: break
+            tapConsumed = tapConsumed || change.isConsumed
             if (!change.pressed) break
             val position = change.position
             val dx = abs(position.x - start.x)
@@ -255,7 +260,10 @@ fun HomeScreen(
               last = position
             }
           }
-          if (!dragStarted) return@awaitEachGesture
+          if (!dragStarted) {
+            if (!tapConsumed) onWallpaperTap(startInRoot.x, startInRoot.y)
+            return@awaitEachGesture
+          }
           if (writing) {
             val finished = activeStroke
             val finishedSamples = activeStrokeSamples
@@ -338,6 +346,7 @@ fun HomeScreen(
         date = dateText,
         greeting = greeting,
         onOpenSettings = onOpenSettings,
+        onOpenCalendar = onOpenCalendar,
       )
 
       if (compact) {
@@ -349,7 +358,7 @@ fun HomeScreen(
           verticalAlignment = Alignment.Top,
         ) {
           Column(modifier = Modifier.weight(0.34f)) {
-            ClockLine(time = timeText, suffix = amPm, compact = true)
+            ClockLine(time = timeText, suffix = amPm, compact = true, onClick = onOpenClock)
           }
           Spacer(Modifier.width(12.dp))
           Column(
@@ -409,7 +418,7 @@ fun HomeScreen(
         }
       } else {
         Spacer(Modifier.height(10.dp))
-        ClockLine(time = timeText, suffix = amPm, compact = false)
+        ClockLine(time = timeText, suffix = amPm, compact = false, onClick = onOpenClock)
         Spacer(Modifier.height(26.dp))
         NowHeader(
           chosenLetter = chosenLetter,
@@ -498,6 +507,7 @@ private fun HomeTopRow(
   date: String,
   greeting: String,
   onOpenSettings: () -> Unit,
+  onOpenCalendar: () -> Unit,
 ) {
   val colors = Ink.colors
   Row(
@@ -510,6 +520,7 @@ private fun HomeTopRow(
         style = Ink.type.caption,
         color = colors.inkDim,
         maxLines = 1,
+        modifier = Modifier.clickable(onClick = onOpenCalendar),
       )
       Spacer(Modifier.height(4.dp))
       SageText(
@@ -545,8 +556,9 @@ private fun ClockLine(
   time: String,
   suffix: String,
   compact: Boolean,
+  onClick: () -> Unit,
 ) {
-  Row(verticalAlignment = Alignment.Bottom) {
+  Row(modifier = Modifier.clickable(onClick = onClick), verticalAlignment = Alignment.Bottom) {
     SageText(
       text = time,
       style = if (compact) Ink.type.clockCompact else Ink.type.clock,

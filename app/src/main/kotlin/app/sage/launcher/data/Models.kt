@@ -175,5 +175,6 @@ data class LauncherUiState(
   val onboarded: Boolean = false,
   val isDefaultLauncher: Boolean = false,
   val handwritingModelState: HandwritingModelState = HandwritingModelState.CHECKING,
+  val handwritingModelError: String? = null,
   val versionName: String = "2.4.0",
 )

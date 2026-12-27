@@ -5,6 +5,8 @@ import android.content.Intent
 import android.graphics.Rect
 import android.net.Uri
 import android.os.Build
+import android.app.WallpaperManager
+import android.provider.AlarmClock
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -118,6 +120,30 @@ fun SageApp(
     runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
   }
 
+  fun interactWithWallpaper(x: Float, y: Float) {
+    runCatching {
+      WallpaperManager.getInstance(context).sendWallpaperCommand(
+        view.windowToken,
+        WallpaperManager.COMMAND_TAP,
+        x.toInt(),
+        y.toInt(),
+        0,
+        null,
+      )
+    }
+  }
+
+  fun openCalendar() {
+    runCatching {
+      context.startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_APP_CALENDAR))
+    }
+  }
+
+  fun openClock() {
+    val intent = Intent(AlarmClock.ACTION_SHOW_ALARMS)
+    runCatching { context.startActivity(intent) }
+  }
+
   fun showApps(query: String = "", focus: Boolean = false) {
     requestSequence += 1
     appsRequest = AppsOpenRequest(sequence = requestSequence, query = query, focus = focus)
@@ -196,6 +222,9 @@ fun SageApp(
           onOpenWidgets = { showWidgets() },
           onTypeInstead = { query, focus -> showApps(query, focus) },
           onOpenSettings = { settingsOpen = true },
+          onOpenCalendar = { openCalendar() },
+          onOpenClock = { openClock() },
+          onWallpaperTap = { x, y -> interactWithWallpaper(x, y) },
           modifier = Modifier.fillMaxSize(),
         )
 

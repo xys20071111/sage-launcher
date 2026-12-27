@@ -231,6 +231,14 @@ fun SettingsPanel(
           color = if (state.handwritingModelState == HandwritingModelState.FAILED) colors.accent
           else colors.inkMute,
         )
+        state.handwritingModelError?.let { error ->
+          Spacer(Modifier.height(3.dp))
+          SageText(
+            text = error,
+            style = Ink.type.micro,
+            color = colors.inkMute,
+          )
+        }
         if (state.handwritingModelState == HandwritingModelState.NOT_DOWNLOADED ||
           state.handwritingModelState == HandwritingModelState.FAILED
         ) {

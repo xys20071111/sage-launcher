@@ -1,5 +1,6 @@
 package app.sage.launcher.util
 
+import com.google.android.gms.tasks.Task
 import com.google.mlkit.common.model.DownloadConditions
 import com.google.mlkit.common.model.RemoteModelManager
 import com.google.mlkit.vision.digitalink.recognition.DigitalInkRecognition
@@ -10,21 +11,18 @@ import com.google.mlkit.vision.digitalink.recognition.DigitalInkRecognizerOption
 import com.google.mlkit.vision.digitalink.recognition.Ink
 import com.google.mlkit.vision.digitalink.recognition.RecognitionContext
 import com.google.mlkit.vision.digitalink.recognition.WritingArea
-import com.google.android.gms.tasks.Task
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 import kotlinx.coroutines.suspendCancellableCoroutine
 
 /** Optional locally-run ML Kit backend. Its model is downloaded only on request. */
 class DigitalInkLetterRecognizer {
-
   private val modelIdentifier = runCatching {
     DigitalInkRecognitionModelIdentifier.fromLanguageTag("en-US")
   }.getOrNull()
   private val model = modelIdentifier?.let { identifier ->
     runCatching { DigitalInkRecognitionModel.builder(identifier).build() }.getOrNull()
   }
-  private val remoteModelManager = runCatching { RemoteModelManager.getInstance() }.getOrNull()
   private val recognizer: DigitalInkRecognizer? = model?.let {
     runCatching {
       DigitalInkRecognition.getClient(
@@ -33,6 +31,10 @@ class DigitalInkLetterRecognizer {
     }
       .getOrNull()
   }
+  // Initializing the recognizer first lets ML Kit finish component registration
+  // before the manager is fetched. The registrar constructors are kept in R8.
+  private val remoteModelManagerResult by lazy { runCatching { RemoteModelManager.getInstance() } }
+  private val remoteModelManager by lazy { remoteModelManagerResult.getOrNull() }
 
   suspend fun isModelDownloaded(): Boolean {
     val currentModel = model ?: return false
@@ -43,7 +45,10 @@ class DigitalInkLetterRecognizer {
 
   suspend fun downloadModel() {
     val currentModel = model ?: error("No English digital ink model is available")
-    val manager = remoteModelManager ?: error("Model download service is unavailable")
+    val manager = remoteModelManager ?: throw IllegalStateException(
+      "Model download service initialization failed",
+      remoteModelManagerResult.exceptionOrNull(),
+    )
     manager.download(currentModel, DownloadConditions.Builder().build()).await()
   }
 
@@ -76,6 +81,8 @@ class DigitalInkLetterRecognizer {
     if (pointCount < 2 || inkBuilder.isEmpty) return null
 
     val context = RecognitionContext.builder()
+      // This builder requires preContext even when no text precedes this ink.
+      .setPreContext("")
       .setWritingArea(WritingArea(areaWidth.coerceAtLeast(1f), areaHeight.coerceAtLeast(1f)))
       .build()
     val result = activeRecognizer.recognize(inkBuilder.build(), context).await()

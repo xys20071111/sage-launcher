@@ -1,6 +1,7 @@
 package app.sage.launcher.ui
 
 import android.app.Application
+import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import app.sage.launcher.data.AppRepository
@@ -98,15 +99,30 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
   fun downloadHandwritingModel() {
     if (_state.value.handwritingModelState == HandwritingModelState.DOWNLOADING) return
-    _state.update { it.copy(handwritingModelState = HandwritingModelState.DOWNLOADING) }
+    _state.update {
+      it.copy(
+        handwritingModelState = HandwritingModelState.DOWNLOADING,
+        handwritingModelError = null,
+      )
+    }
     viewModelScope.launch {
-      val success = runCatching { handwritingRecognizer.downloadModel() }.isSuccess
+      val error = runCatching { handwritingRecognizer.downloadModel() }.exceptionOrNull()
+      if (error != null) Log.e(TAG, "Digital Ink model download failed", error)
       _state.update {
         it.copy(
-          handwritingModelState = if (success) HandwritingModelState.READY
+          handwritingModelState = if (error == null) HandwritingModelState.READY
           else HandwritingModelState.FAILED,
+          handwritingModelError = error?.let(::describeHandwritingError),
         )
       }
+    }
+  }
+
+  private fun describeHandwritingError(error: Throwable): String {
+    val chain = generateSequence(error) { it.cause }.take(5).toList()
+    return chain.asReversed().joinToString(" → ") { cause ->
+      val detail = cause.message?.takeIf(String::isNotBlank)
+      if (detail == null) cause.javaClass.simpleName else "${cause.javaClass.simpleName}: $detail"
     }
   }
 
@@ -118,10 +134,18 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     areaHeight: Float,
   ): RecognitionResult? {
     if (_state.value.handwritingModelState == HandwritingModelState.READY) {
-      val result = runCatching {
+      val attempt = runCatching {
         handwritingRecognizer.recognize(strokes, areaLeft, areaTop, areaWidth, areaHeight)
-      }.getOrNull()
-      if (result != null) return result
+      }
+      val result = attempt.getOrNull()
+      if (result != null) {
+        return result
+      }
+      Log.w(
+        TAG,
+        "ML Kit failed or returned no mapped letter; falling back to templates",
+        attempt.exceptionOrNull(),
+      )
     }
     return LetterRecognizer.recognize(strokes)
   }
@@ -426,5 +450,6 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
   private companion object {
     const val SUGGESTION_LIMIT = 48
+    const val TAG = "SageHandwriting"
   }
 }

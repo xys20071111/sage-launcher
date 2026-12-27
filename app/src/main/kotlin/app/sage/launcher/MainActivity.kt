@@ -3,6 +3,7 @@ package app.sage.launcher
 import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
+import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
@@ -20,6 +21,8 @@ import app.sage.launcher.ui.theme.LauncherTheme
 class MainActivity : ComponentActivity() {
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
+    window.setBackgroundDrawableResource(android.R.color.transparent)
+    window.addFlags(WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER)
     enableEdgeToEdge(
       statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
       navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
