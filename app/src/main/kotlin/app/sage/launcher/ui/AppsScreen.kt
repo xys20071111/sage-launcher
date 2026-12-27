@@ -1,9 +1,6 @@
 package app.sage.launcher.ui
 
-import android.content.Intent
 import androidx.activity.compose.BackHandler
-import android.net.Uri
-import android.provider.Settings
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -67,6 +64,7 @@ import app.sage.launcher.data.LauncherContact
 import app.sage.launcher.data.LauncherUiState
 import app.sage.launcher.data.NowItem
 import app.sage.launcher.data.WebShortcut
+import app.sage.launcher.data.openAppDetails
 import app.sage.launcher.ui.theme.AppIcon
 import app.sage.launcher.ui.theme.CachedAppIcon
 import app.sage.launcher.ui.theme.ContactAvatar
@@ -403,7 +401,8 @@ fun AppsScreen(
     if (appForSheet != null) {
       AppActionSheet(
         app = appForSheet,
-        isPinned = appForSheet.packageName in state.favorites,
+        isPinned = appForSheet.installKey in state.favorites ||
+          (!appForSheet.isProfileCopy && appForSheet.packageName in state.favorites),
         onDismiss = { sheetApp = null },
         onOpen = {
           sheetApp = null
@@ -411,18 +410,11 @@ fun AppsScreen(
         },
         onTogglePin = {
           sheetApp = null
-          onToggleFavorite(appForSheet.packageName)
+          onToggleFavorite(appForSheet.installKey)
         },
         onAppInfo = {
           sheetApp = null
-          runCatching {
-            context.startActivity(
-              Intent(
-                Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                Uri.fromParts("package", appForSheet.packageName, null),
-              ),
-            )
-          }
+          runCatching { openAppDetails(context, appForSheet) }
         },
       )
     }
@@ -445,8 +437,12 @@ private fun AppsGrid(
   onSearchWeb: () -> Unit = {},
   modifier: Modifier = Modifier,
 ) {
-  val pinnedApps = apps.filter { it.packageName in favorites }
-  val rest = apps.filterNot { it.packageName in favorites }
+  val pinnedApps = apps.filter {
+    it.installKey in favorites || (!it.isProfileCopy && it.packageName in favorites)
+  }
+  val rest = apps.filterNot {
+    it.installKey in favorites || (!it.isProfileCopy && it.packageName in favorites)
+  }
   val groups = remember(rest) {
     rest.groupBy { app ->
       if (app.initial in 'A'..'Z') app.initial.toString() else "#"
@@ -490,7 +486,8 @@ private fun AppsGrid(
         items(items = apps, key = { app -> app.key }) { app ->
           AppsGridTile(
             app = app,
-            pinned = app.packageName in favorites,
+            pinned = app.installKey in favorites ||
+              (!app.isProfileCopy && app.packageName in favorites),
             onLaunch = onLaunch,
             onLongPress = onLongPress,
           )
@@ -536,7 +533,8 @@ private fun AppsGrid(
       items(items = sectionApps, key = { app -> app.key }) { app ->
         AppsGridTile(
           app = app,
-          pinned = false,
+          pinned = app.installKey in favorites ||
+            (!app.isProfileCopy && app.packageName in favorites),
           onLaunch = onLaunch,
           onLongPress = onLongPress,
         )

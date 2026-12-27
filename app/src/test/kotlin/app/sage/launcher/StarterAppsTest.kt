@@ -2,6 +2,7 @@ package app.sage.launcher
 
 import app.sage.launcher.data.AppCategory
 import app.sage.launcher.data.LauncherApp
+import app.sage.launcher.data.NowItem
 import app.sage.launcher.data.StarterApps
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -9,12 +10,19 @@ import org.junit.Test
 
 class StarterAppsTest {
 
-  private fun app(label: String, packageName: String) = LauncherApp(
+  private fun app(
+    label: String,
+    packageName: String,
+    isProfileCopy: Boolean = false,
+    userId: Long = 0L,
+  ) = LauncherApp(
     packageName = packageName,
     activityName = "$packageName.Main",
     label = label,
     icon = null,
     category = AppCategory.OTHER,
+    userId = userId,
+    isProfileCopy = isProfileCopy,
   )
 
   private val installed = listOf(
@@ -59,5 +67,18 @@ class StarterAppsTest {
   @Test
   fun returnsNothingWhenLimitIsZero() {
     assertTrue(StarterApps.select(installed, emptySet(), 0).isEmpty())
+  }
+
+  @Test
+  fun keepsPersonalAndProfileCopiesAsSeparateApps() {
+    val personal = app("Chat", "com.example.chat")
+    val work = app("Chat", "com.example.chat", isProfileCopy = true, userId = 10L)
+
+    assertTrue(personal.key != work.key)
+    assertTrue(NowItem.App(personal).key != NowItem.App(work).key)
+    assertEquals(
+      listOf(personal.key, work.key),
+      StarterApps.select(listOf(personal, work), emptySet(), 2).map { it.key },
+    )
   }
 }

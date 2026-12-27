@@ -600,31 +600,65 @@ fun CachedAppIcon(
   size: Dp,
   modifier: Modifier = Modifier,
 ) {
+  val profileBadge = when {
+    app.isCloneProfile -> stringResource(R.string.apps_clone_profile_short)
+    app.isWorkProfile -> stringResource(R.string.apps_work_profile_short)
+    else -> null
+  }
+  val profileDescription = when {
+    app.isCloneProfile -> stringResource(R.string.apps_clone_profile)
+    app.isWorkProfile -> stringResource(R.string.apps_work_profile)
+    else -> null
+  }
   val drawable = app.icon
   val bitmap = remember(app.iconBitmap, drawable) {
     app.iconBitmap ?: drawable?.toBitmap(160, 160)
   }
   val imageBitmap = remember(bitmap) { bitmap?.asImageBitmap() }
-  if (imageBitmap != null) {
-    key(app.key) {
-      Image(
-        bitmap = imageBitmap,
-        contentDescription = null,
-        modifier = modifier.size(size),
-        contentScale = androidx.compose.ui.layout.ContentScale.Fit,
-      )
-    }
-  } else {
-    Box(
-      modifier = modifier.size(size).clip(CircleShape).background(Color.White.copy(alpha = 0.14f)),
-      contentAlignment = Alignment.Center,
-    ) {
-      SageText(
-        text = app.initial.toString(),
-        style = Ink.type.title.copy(color = Ink.colors.ink),
-        color = Ink.colors.ink,
-        maxLines = 1,
-      )
+  key(app.key) {
+    Box(modifier = modifier.size(size)) {
+      if (imageBitmap != null) {
+        Image(
+          bitmap = imageBitmap,
+          contentDescription = null,
+          modifier = Modifier.matchParentSize(),
+          contentScale = androidx.compose.ui.layout.ContentScale.Fit,
+        )
+      } else {
+        Box(
+          modifier = Modifier
+            .matchParentSize()
+            .clip(CircleShape)
+            .background(Color.White.copy(alpha = 0.14f)),
+          contentAlignment = Alignment.Center,
+        ) {
+          SageText(
+            text = app.initial.toString(),
+            style = Ink.type.title.copy(color = Ink.colors.ink),
+            color = Ink.colors.ink,
+            maxLines = 1,
+          )
+        }
+      }
+      if (profileBadge != null && profileDescription != null) {
+        Box(
+          modifier = Modifier
+            .align(Alignment.BottomEnd)
+            .size((size.value * 0.36f).dp.coerceAtLeast(15.dp))
+            .clip(CircleShape)
+            .background(Ink.colors.accent)
+            .border(1.dp, Color.Black.copy(alpha = 0.48f), CircleShape)
+            .semantics { contentDescription = profileDescription },
+          contentAlignment = Alignment.Center,
+        ) {
+          SageText(
+            text = profileBadge,
+            style = Ink.type.micro.copy(fontSize = 9.sp, lineHeight = 10.sp, shadow = null),
+            color = Color.White,
+            maxLines = 1,
+          )
+        }
+      }
     }
   }
 }

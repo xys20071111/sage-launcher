@@ -2,6 +2,7 @@ package app.sage.launcher.data
 
 import android.graphics.Bitmap
 import android.graphics.drawable.Drawable
+import android.os.UserHandle
 
 enum class AppCategory {
   SOCIAL,
@@ -12,13 +13,21 @@ enum class AppCategory {
   OTHER,
 }
 
-/** One launchable application, resolved from PackageManager. */
+/** One launchable installation, resolved from Android's launcher APIs. */
 data class LauncherApp(
   val packageName: String,
   val activityName: String,
   val label: String,
   val icon: Drawable?,
   val category: AppCategory,
+  /** Android user that owns this app install; null keeps JVM-only models lightweight. */
+  val user: UserHandle? = null,
+  /** Stable user serial/id used to distinguish otherwise identical installs. */
+  val userId: Long = user?.hashCode()?.toLong() ?: 0L,
+  /** True when this app is installed outside the launcher process's own profile. */
+  val isProfileCopy: Boolean = false,
+  val isWorkProfile: Boolean = false,
+  val isCloneProfile: Boolean = false,
   /** Predecoded icon for dense Compose grids; null in unit tests. */
   val iconBitmap: Bitmap? = null,
   /** Latin search form, e.g. pinyin for Chinese labels. */
@@ -26,7 +35,13 @@ data class LauncherApp(
   /** Initials of searchKey words, e.g. "wx" for "wei xin". */
   val initials: String = SearchText.initialsFor(label),
 ) {
-  val key: String = "$packageName/$activityName"
+  /** Stable per-install identity so personal and profile copies stay independent. */
+  val key: String = if (isProfileCopy) {
+    "$userId:$packageName/$activityName"
+  } else {
+    "$packageName/$activityName"
+  }
+  val installKey: String = if (isProfileCopy) "$userId:$packageName" else packageName
   val initial: Char
     get() = initials.firstOrNull()?.uppercaseChar() ?: '#'
 }
@@ -67,7 +82,7 @@ sealed interface NowItem {
     get() = initials.firstOrNull()?.uppercaseChar() ?: '#'
 
   data class App(val app: LauncherApp) : NowItem {
-    override val key: String get() = app.packageName
+    override val key: String get() = app.installKey
     override val label: String get() = app.label
     override val searchKey: String get() = app.searchKey
     override val initials: String get() = app.initials

@@ -37,7 +37,7 @@ import app.sage.launcher.data.LauncherApp
 import app.sage.launcher.data.LauncherUiState
 import app.sage.launcher.data.NowItem
 import app.sage.launcher.data.SearchEngines
-import app.sage.launcher.data.launchIntentFor
+import app.sage.launcher.data.launchApp
 import app.sage.launcher.ui.theme.WallpaperWash
 import kotlinx.coroutines.launch
 
@@ -95,15 +95,17 @@ fun SageApp(
   }
 
   fun launchItem(item: NowItem) {
-    val intent = when (item) {
-      is NowItem.App -> launchIntentFor(item.app)
-      is NowItem.Contact -> Intent(
-        Intent.ACTION_DIAL,
-        Uri.fromParts("tel", item.contact.phoneNumber, null),
-      )
-      is NowItem.Link -> Intent(Intent.ACTION_VIEW, Uri.parse(item.shortcut.url))
+    val started = when (item) {
+      is NowItem.App -> launchApp(context, item.app)
+      is NowItem.Contact -> runCatching {
+        context.startActivity(
+          Intent(Intent.ACTION_DIAL, Uri.fromParts("tel", item.contact.phoneNumber, null)),
+        )
+      }.isSuccess
+      is NowItem.Link -> runCatching {
+        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(item.shortcut.url)))
+      }.isSuccess
     }
-    val started = runCatching { context.startActivity(intent) }.isSuccess
     if (started) {
       hapticClick()
       viewModel.recordLaunch(item)

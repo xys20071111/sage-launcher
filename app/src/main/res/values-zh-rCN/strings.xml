@@ -58,6 +58,10 @@
     <string name="apps_sheet_title">关于 %1$s</string>
     <string name="apps_open_desc">打开 %1$s</string>
     <string name="apps_loading">正在载入应用…</string>
+    <string name="apps_work_profile">工作资料</string>
+    <string name="apps_work_profile_short">工</string>
+    <string name="apps_clone_profile">应用分身</string>
+    <string name="apps_clone_profile_short">分</string>
 
     <!-- Settings -->
     <string name="settings_title">设置</string>

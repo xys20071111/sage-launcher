@@ -58,6 +58,10 @@
     <string name="apps_sheet_title">About %1$s</string>
     <string name="apps_open_desc">Open %1$s</string>
     <string name="apps_loading">Loading apps…</string>
+    <string name="apps_work_profile">Work profile</string>
+    <string name="apps_work_profile_short">W</string>
+    <string name="apps_clone_profile">App clone</string>
+    <string name="apps_clone_profile_short">2</string>
 
     <!-- Settings -->
     <string name="settings_title">Settings</string>

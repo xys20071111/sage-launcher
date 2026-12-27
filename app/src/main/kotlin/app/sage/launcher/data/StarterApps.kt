@@ -79,21 +79,21 @@ object StarterApps {
     for (group in groups) {
       if (result.size >= limit) break
       val candidates = apps.filter { candidate ->
-        candidate.packageName !in excludedPackages && candidate.packageName !in chosen
+        candidate.installKey !in excludedPackages && candidate.installKey !in chosen
       }
       // A visible label is always a better signal than an internal package name.
       val match = candidates.firstOrNull { matchesLabel(it, group) }
         ?: candidates.firstOrNull { matchesPackage(it, group) }
         ?: continue
-      chosen += match.packageName
+      chosen += match.installKey
       result += match
     }
 
     if (result.size < limit) {
       for (app in apps) {
         if (result.size >= limit) break
-        if (app.packageName in excludedPackages || app.packageName in chosen) continue
-        chosen += app.packageName
+        if (app.installKey in excludedPackages || app.installKey in chosen) continue
+        chosen += app.installKey
         result += app
       }
     }

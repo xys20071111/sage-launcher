@@ -104,7 +104,9 @@ fun SettingsPanel(
   val totalLaunches = remember(state.usage) { state.usage.values.sumOf { it.count } }
   val topUsage = remember(state.usage, state.apps, state.contacts, state.webShortcuts) {
     state.usage.entries.sortedByDescending { it.value.count }.take(3).mapNotNull { entry ->
-      val label = state.apps.firstOrNull { it.packageName == entry.key }?.label
+      val label = state.apps.firstOrNull {
+        it.installKey == entry.key || (!it.isProfileCopy && it.packageName == entry.key)
+      }?.label
         ?: state.contacts.firstOrNull { it.key == entry.key }?.label
         ?: state.webShortcuts.firstOrNull { it.key == entry.key }?.label
       label?.let { it to entry.value.count }
