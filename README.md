@@ -257,6 +257,7 @@ adb install -r app/build/outputs/apk/release/app-arm64-v8a-release.apk
 说明：
 
 - release 配置启用 R8 minify 与 `shrinkResources`，并复用工程 debug 签名以便本地覆盖安装评估；正式发布前请替换为独立的发布密钥。
+- `app/proguard-rules.pro` 保留 ML Kit 间接引入的 WorkManager / Room 反射构造器，避免 R8 后的 Release 启动崩溃。
 - 本地构建关闭了 `android.lint.checkReleaseBuilds`，避免离线环境下载 lint 依赖；有网络的 CI 可以单独运行 lint。
 - AGP 9.0.1 会提示 compileSdk 37 超出其测试范围（最高测试到 36.1），构建仍然成功。
 - ABI 拆分只输出 `arm64-v8a` 与 `x86_64`，不构建 `armeabi-v7a`、`x86` 或 universal APK。
