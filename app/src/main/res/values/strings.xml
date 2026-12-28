@@ -63,6 +63,7 @@
     <string name="apps_pin">Pin to Now</string>
     <string name="apps_unpin">Remove pin</string>
     <string name="apps_app_info">App info</string>
+    <string name="apps_uninstall">Uninstall</string>
     <string name="apps_open">Open app</string>
     <string name="apps_sheet_title">About %1$s</string>
     <string name="apps_open_desc">Open %1$s</string>

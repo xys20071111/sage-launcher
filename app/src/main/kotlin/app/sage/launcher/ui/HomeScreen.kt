@@ -6,6 +6,8 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -24,6 +26,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -59,6 +63,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.sage.launcher.R
 import app.sage.launcher.data.NowItem
+import app.sage.launcher.data.LauncherApp
+import app.sage.launcher.data.appShortcuts
+import app.sage.launcher.data.openAppDetails
+import app.sage.launcher.data.startAppShortcut
+import app.sage.launcher.data.uninstallApp
 import app.sage.launcher.data.LauncherUiState
 import app.sage.launcher.ui.theme.CachedAppIcon
 import app.sage.launcher.ui.theme.ContactAvatar
@@ -99,6 +108,7 @@ fun HomeScreen(
   onOpenCalendar: () -> Unit,
   onOpenClock: () -> Unit,
   onWallpaperTap: (Float, Float) -> Unit,
+  onToggleFavorite: (String) -> Unit,
   modifier: Modifier = Modifier,
 ) {
   val context = LocalContext.current
@@ -107,6 +117,7 @@ fun HomeScreen(
   val hapticsEnabled by rememberUpdatedState(state.preferences.haptics)
   val currentOpenApps by rememberUpdatedState(onOpenApps)
   val currentOpenWidgets by rememberUpdatedState(onOpenWidgets)
+  var sheetApp by remember { mutableStateOf<LauncherApp?>(null) }
 
   var nowMillis by remember { mutableStateOf(System.currentTimeMillis()) }
   LaunchedEffect(Unit) {
@@ -149,7 +160,7 @@ fun HomeScreen(
   var activeStrokeSamples by remember { mutableStateOf<List<StrokePoint>>(emptyList()) }
   var reading by remember { mutableStateOf(false) }
   var recognition by remember { mutableStateOf<RecognitionResult?>(null) }
-  var chosenLetter by remember { mutableStateOf<Char?>(null) }
+  var chosenLetter by remember { mutableStateOf<String?>(null) }
   var pendingJob by remember { mutableStateOf<Job?>(null) }
   var writingZone by remember { mutableStateOf(Rect.Zero) }
   var writingArea by remember { mutableStateOf(Rect.Zero) }
@@ -186,9 +197,11 @@ fun HomeScreen(
       addAll(state.contacts.map(NowItem::Contact))
       addAll(state.webShortcuts.map(NowItem::Link))
     }
-      .filter { it.initial == letter }
+      .filter { item ->
+        matchesHandwrittenQuery(item, letter)
+      }
       .sortedWith(compareByDescending<NowItem> { it.key in state.favorites })
-      .take(36)
+      .take(200)
   }
 
   BoxWithConstraints(
@@ -217,6 +230,7 @@ fun HomeScreen(
             val position = change.position
             val dx = abs(position.x - start.x)
             val dy = abs(position.y - start.y)
+            if (chosenLetter != null && change.isConsumed && dy > dx) return@awaitEachGesture
             if (!dragStarted && (dx > viewConfiguration.touchSlop || dy > viewConfiguration.touchSlop)) {
               dragStarted = true
               if (writing) {
@@ -289,7 +303,7 @@ fun HomeScreen(
                   reading = false
                   if (result != null) {
                     recognition = result
-                    chosenLetter = result.best
+                    chosenLetter = result.bestText.uppercase(Locale.ROOT)
                     strokes = emptyList()
                     strokeSamples = emptyList()
                     if (hapticsEnabled) {
@@ -369,7 +383,7 @@ fun HomeScreen(
             NowHeader(
               chosenLetter = chosenLetter,
               candidates = recognition?.candidates?.map { it.letter }.orEmpty(),
-              onChooseLetter = { chosenLetter = it },
+              onChooseLetter = { chosenLetter = it.toString() },
               onClear = { clearScribble() },
             )
             Spacer(Modifier.height(4.dp))
@@ -405,12 +419,13 @@ fun HomeScreen(
                   matches = matches,
                   chosenLetter = chosenLetter,
                   columns = grid.columns,
-                  maxItems = grid.capacity,
+                  maxItems = if (chosenLetter == null) grid.capacity else Int.MAX_VALUE,
                   iconSize = grid.iconSizeDp.dp,
                   rowSpacing = grid.rowSpacingDp.dp,
                   tileVerticalPadding = grid.tileVerticalPaddingDp.dp,
                   compact = true,
-                  onLaunch = onLaunch,
+               onLaunch = onLaunch,
+               onLongPressApp = { sheetApp = it },
                 )
               }
             }
@@ -423,7 +438,7 @@ fun HomeScreen(
         NowHeader(
           chosenLetter = chosenLetter,
           candidates = recognition?.candidates?.map { it.letter }.orEmpty(),
-          onChooseLetter = { chosenLetter = it },
+          onChooseLetter = { chosenLetter = it.toString() },
           onClear = { clearScribble() },
         )
         Spacer(Modifier.height(4.dp))
@@ -459,12 +474,13 @@ fun HomeScreen(
               matches = matches,
               chosenLetter = chosenLetter,
               columns = grid.columns,
-              maxItems = grid.capacity,
+              maxItems = if (chosenLetter == null) grid.capacity else Int.MAX_VALUE,
               iconSize = grid.iconSizeDp.dp,
               rowSpacing = grid.rowSpacingDp.dp,
               tileVerticalPadding = grid.tileVerticalPaddingDp.dp,
               compact = false,
               onLaunch = onLaunch,
+              onLongPressApp = { sheetApp = it },
             )
           }
         }
@@ -475,8 +491,8 @@ fun HomeScreen(
         reading = reading,
         matchCount = matches.size,
         gridCapacity = gridCapacity,
-        onTypeInstead = { onTypeInstead(chosenLetter?.toString().orEmpty(), true) },
-        onSeeAll = { onTypeInstead(chosenLetter?.toString().orEmpty(), false) },
+        onTypeInstead = { onTypeInstead(chosenLetter.orEmpty(), true) },
+        onSeeAll = { onTypeInstead(chosenLetter.orEmpty(), false) },
       )
       Spacer(Modifier.height(if (compact) 8.dp else 14.dp))
     }
@@ -498,6 +514,21 @@ fun HomeScreen(
       inkWidthPx = inkWidthPx,
       shadowWidthPx = inkShadowWidthPx,
     )
+    val selectedApp = sheetApp
+    if (selectedApp != null) {
+      val shortcuts = remember(selectedApp) { appShortcuts(context, selectedApp) }
+      AppActionSheet(
+        app = selectedApp,
+        isPinned = selectedApp.installKey in state.favorites,
+        shortcuts = shortcuts,
+        onDismiss = { sheetApp = null },
+        onOpen = { sheetApp = null; onLaunch(NowItem.App(selectedApp)) },
+        onTogglePin = { sheetApp = null; onToggleFavorite(selectedApp.installKey) },
+        onAppInfo = { sheetApp = null; runCatching { openAppDetails(context, selectedApp) } },
+        onShortcut = { shortcut -> sheetApp = null; startAppShortcut(context, selectedApp, shortcut.id) },
+        onUninstall = { sheetApp = null; runCatching { uninstallApp(context, selectedApp) } },
+      )
+    }
   }
 }
 
@@ -579,7 +610,7 @@ private fun ClockLine(
 
 @Composable
 private fun NowHeader(
-  chosenLetter: Char?,
+  chosenLetter: String?,
   candidates: List<Char>,
   onChooseLetter: (Char) -> Unit,
   onClear: () -> Unit,
@@ -601,7 +632,7 @@ private fun NowHeader(
       Spacer(Modifier.width(10.dp))
       Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
         for (candidate in candidates.distinct()) {
-          val selected = candidate == chosenLetter
+          val selected = candidate.toString() == chosenLetter
           val c = candidate.toString()
           val description = stringResource(R.string.home_use_letter, c)
           val interaction = remember(c, description) { MutableInteractionSource() }
@@ -651,7 +682,7 @@ private fun NowHeader(
 private fun NowContent(
   state: LauncherUiState,
   matches: List<NowItem>,
-  chosenLetter: Char?,
+  chosenLetter: String?,
   columns: Int,
   maxItems: Int,
   iconSize: androidx.compose.ui.unit.Dp,
@@ -659,6 +690,7 @@ private fun NowContent(
   tileVerticalPadding: androidx.compose.ui.unit.Dp,
   compact: Boolean,
   onLaunch: (NowItem) -> Unit,
+  onLongPressApp: (LauncherApp) -> Unit,
 ) {
   when {
     state.loadingApps && state.apps.isEmpty() -> {
@@ -671,7 +703,7 @@ private fun NowContent(
 
     chosenLetter != null && matches.isEmpty() -> {
       SageText(
-        text = stringResource(R.string.home_no_matches, chosenLetter.toString()),
+        text = stringResource(R.string.home_no_matches, chosenLetter),
         style = Ink.type.body,
         color = Ink.colors.inkDim,
       )
@@ -700,6 +732,7 @@ private fun NowContent(
         tileVerticalPadding = tileVerticalPadding,
         compact = compact,
         onLaunch = onLaunch,
+        onLongPressApp = onLongPressApp,
       )
     }
   }
@@ -715,9 +748,10 @@ private fun NowGrid(
   tileVerticalPadding: androidx.compose.ui.unit.Dp,
   compact: Boolean,
   onLaunch: (NowItem) -> Unit,
+  onLongPressApp: (LauncherApp) -> Unit,
 ) {
   val rows = items.chunked(columns)
-  Column(verticalArrangement = Arrangement.spacedBy(rowSpacing)) {
+  Column(modifier = Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(rowSpacing)) {
     for (row in rows) {
       Row(
         modifier = Modifier.fillMaxWidth(),
@@ -735,6 +769,7 @@ private fun NowGrid(
               tileVerticalPadding = tileVerticalPadding,
               compact = compact,
               onLaunch = onLaunch,
+              onLongPressApp = onLongPressApp,
               modifier = Modifier.weight(1f),
             )
           }
@@ -745,6 +780,7 @@ private fun NowGrid(
 }
 
 @Composable
+@OptIn(ExperimentalFoundationApi::class)
 private fun NowTile(
   item: NowItem,
   pinned: Boolean,
@@ -752,6 +788,7 @@ private fun NowTile(
   tileVerticalPadding: androidx.compose.ui.unit.Dp,
   compact: Boolean,
   onLaunch: (NowItem) -> Unit,
+  onLongPressApp: (LauncherApp) -> Unit,
   modifier: Modifier = Modifier,
 ) {
   val openDescription = when (item) {
@@ -763,11 +800,13 @@ private fun NowTile(
   Column(
     modifier = modifier
       .clip(androidx.compose.foundation.shape.RoundedCornerShape(18.dp))
-      .clickable(
+      .combinedClickable(
         interactionSource = interaction,
         indication = null,
         role = Role.Button,
         onClickLabel = openDescription,
+        onLongClickLabel = if (item is NowItem.App) stringResource(R.string.apps_app_info) else null,
+        onLongClick = { (item as? NowItem.App)?.app?.let(onLongPressApp) },
         onClick = { onLaunch(item) },
       )
       .padding(vertical = tileVerticalPadding, horizontal = 2.dp),
@@ -804,7 +843,7 @@ private fun NowTile(
 
 @Composable
 private fun BottomLine(
-  chosenLetter: Char?,
+  chosenLetter: String?,
   reading: Boolean,
   matchCount: Int,
   gridCapacity: Int,

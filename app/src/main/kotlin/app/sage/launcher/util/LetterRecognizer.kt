@@ -20,6 +20,7 @@ data class LetterScore(val letter: Char, val score: Float)
 data class RecognitionResult(
   val best: Char,
   val candidates: List<LetterScore>,
+  val bestText: String = best.toString(),
 )
 
 /**
@@ -99,6 +100,37 @@ object LetterRecognizer {
     return RecognitionResult(
       best = ranked.first().letter,
       candidates = ranked.take(maxCandidates.coerceAtLeast(1)),
+    )
+  }
+
+  /** Recognizes several side-by-side letters written in one continuous session. */
+  fun recognizeText(strokes: List<List<StrokePoint>>): RecognitionResult? {
+    val valid = strokes.filter { it.size >= 2 }
+    val points = valid.flatten().filter { it.x.isFinite() && it.y.isFinite() }
+    if (points.size < 2) return null
+    val minX = points.minOf { it.x }
+    val maxX = points.maxOf { it.x }
+    val totalWidth = (maxX - minX).coerceAtLeast(1f)
+    val intervals = valid.mapNotNull { stroke ->
+      val xs = stroke.mapNotNull { it.x.takeIf(Float::isFinite) }
+      if (xs.isEmpty()) null else Triple(xs.minOrNull()!!, xs.maxOrNull()!!, stroke)
+    }.sortedBy { it.first }
+    val groups = mutableListOf<MutableList<List<StrokePoint>>>()
+    var right = Float.NEGATIVE_INFINITY
+    for ((left, strokeRight, stroke) in intervals) {
+      if (groups.isEmpty() || left - right > totalWidth * 0.065f) {
+        groups.add(mutableListOf())
+      }
+      groups.last() += stroke
+      right = max(right, strokeRight)
+    }
+    val recognized = groups.mapNotNull { recognize(it) }
+    if (recognized.isEmpty()) return recognize(valid)
+    val text = recognized.joinToString("") { it.bestText }
+    return RecognitionResult(
+      best = text.first(),
+      candidates = recognized.first().candidates,
+      bestText = text,
     )
   }
 

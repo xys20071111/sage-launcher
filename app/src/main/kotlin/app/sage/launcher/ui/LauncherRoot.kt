@@ -30,6 +30,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -53,10 +55,6 @@ fun SageApp(
   state: LauncherUiState,
   viewModel: LauncherViewModel,
 ) {
-  LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
-    viewModel.onHostResume()
-  }
-
   if (!state.onboarded) {
     OnboardingScreen(onStart = viewModel::completeOnboarding)
     return
@@ -64,10 +62,19 @@ fun SageApp(
 
   val context = LocalContext.current
   val view = LocalView.current
+  val focusManager = LocalFocusManager.current
+  val keyboardController = LocalSoftwareKeyboardController.current
   val density = LocalDensity.current
   val haptic = LocalHapticFeedback.current
   val scope = rememberCoroutineScope()
   val pagerState = rememberPagerState(initialPage = HOME_PAGE, pageCount = { PAGE_COUNT })
+  LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+    viewModel.onHostResume()
+    if (pagerState.currentPage == HOME_PAGE) {
+      focusManager.clearFocus(force = true)
+      keyboardController?.hide()
+    }
+  }
   var settingsOpen by rememberSaveable { mutableStateOf(false) }
   var appsRequest by remember { mutableStateOf(AppsOpenRequest()) }
   var requestSequence by remember { mutableIntStateOf(0) }
@@ -97,6 +104,8 @@ fun SageApp(
   }
 
   fun launchItem(item: NowItem) {
+    focusManager.clearFocus(force = true)
+    keyboardController?.hide()
     val started = when (item) {
       is NowItem.App -> launchApp(context, item.app)
       is NowItem.Contact -> runCatching {
@@ -155,6 +164,8 @@ fun SageApp(
   }
 
   fun showHome() {
+    focusManager.clearFocus(force = true)
+    keyboardController?.hide()
     scope.launch { pagerState.animateScrollToPage(HOME_PAGE) }
   }
 
@@ -225,6 +236,7 @@ fun SageApp(
           onOpenCalendar = { openCalendar() },
           onOpenClock = { openClock() },
           onWallpaperTap = { x, y -> interactWithWallpaper(x, y) },
+          onToggleFavorite = viewModel::toggleFavorite,
           modifier = Modifier.fillMaxSize(),
         )
 

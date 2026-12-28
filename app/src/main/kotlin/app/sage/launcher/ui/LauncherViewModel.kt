@@ -147,7 +147,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         attempt.exceptionOrNull(),
       )
     }
-    return LetterRecognizer.recognize(strokes)
+    return LetterRecognizer.recognizeText(strokes)
   }
 
   /** Reloads the app drawer without a flashing spinner when a list is already present. */

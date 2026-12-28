@@ -1,15 +1,43 @@
 package app.sage.launcher
 
 import app.sage.launcher.util.LetterRecognizer
+import app.sage.launcher.ui.matchesHandwrittenQuery
+import app.sage.launcher.data.NowItem
+import app.sage.launcher.data.LauncherApp
+import app.sage.launcher.data.AppCategory
 import app.sage.launcher.util.StrokePoint
 import app.sage.launcher.util.mapDigitalInkCandidates
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class LetterRecognizerTest {
+
+  @Test
+  fun recognizesSeparatedLettersFromOneWritingSession() {
+    val a = listOf(
+      StrokePoint(0f, 10f), StrokePoint(10f, 0f), StrokePoint(20f, 10f),
+      StrokePoint(5f, 6f), StrokePoint(15f, 6f),
+    )
+    val b = listOf(
+      StrokePoint(40f, 0f), StrokePoint(40f, 20f),
+      StrokePoint(40f, 0f), StrokePoint(50f, 0f), StrokePoint(55f, 5f), StrokePoint(50f, 10f), StrokePoint(40f, 10f),
+      StrokePoint(40f, 10f), StrokePoint(50f, 10f), StrokePoint(55f, 15f), StrokePoint(50f, 20f), StrokePoint(40f, 20f),
+    )
+    val result = LetterRecognizer.recognizeText(listOf(a, b))
+    assertEquals("AB", result?.bestText)
+  }
+
+  @Test
+  fun handwrittenMultiLetterQueryMatchesNamePrefixAndInitials() {
+    val app = LauncherApp("pkg", "pkg.Main", "Calendar", null, AppCategory.OTHER, searchKey = "calendar", initials = "cal")
+    assertTrue(matchesHandwrittenQuery(NowItem.App(app), "cla"))
+    assertFalse(matchesHandwrittenQuery(NowItem.App(app), "calx"))
+    assertFalse(matchesHandwrittenQuery(NowItem.App(app), "xyz"))
+  }
 
   private fun stroke(vararg points: Pair<Float, Float>): List<StrokePoint> =
     points.map { (x, y) -> StrokePoint(x, y) }
@@ -223,8 +251,8 @@ class LetterRecognizerTest {
   }
 
   @Test
-  fun digitalInkMappingReturnsNullWithoutAsciiLetterCandidates() {
-    assertNull(mapDigitalInkCandidates(listOf("", "hello", "1", "你")))
+  fun digitalInkMappingPreservesMultiLetterRecognition() {
+    assertEquals("HELLO", mapDigitalInkCandidates(listOf("hello", "1", "你"))?.bestText)
     assertNull(mapDigitalInkCandidates(listOf("a"), maxCandidates = 0))
   }
 }

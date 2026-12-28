@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.content.pm.LauncherApps
+import android.content.pm.LauncherActivityInfo
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Process
@@ -232,6 +233,28 @@ fun openAppDetails(context: Context, app: LauncherApp) {
       ),
     )
   }
+}
+
+fun appShortcuts(context: Context, app: LauncherApp): List<android.content.pm.ShortcutInfo> = runCatching {
+  val launcherApps = context.getSystemService(LauncherApps::class.java) ?: return emptyList()
+  launcherApps.getShortcuts(
+    LauncherApps.ShortcutQuery().setPackage(app.packageName).setActivity(ComponentName(app.packageName, app.activityName))
+      .setQueryFlags(LauncherApps.ShortcutQuery.FLAG_MATCH_MANIFEST or LauncherApps.ShortcutQuery.FLAG_MATCH_DYNAMIC or LauncherApps.ShortcutQuery.FLAG_MATCH_PINNED),
+    app.user ?: Process.myUserHandle(),
+  ).orEmpty()
+}.getOrDefault(emptyList())
+
+fun startAppShortcut(context: Context, app: LauncherApp, shortcutId: String): Boolean = runCatching {
+  val launcherApps = context.getSystemService(LauncherApps::class.java) ?: return false
+  launcherApps.startShortcut(app.packageName, shortcutId, null, null, app.user ?: Process.myUserHandle())
+  true
+}.getOrDefault(false)
+
+fun uninstallApp(context: Context, app: LauncherApp) {
+  context.startActivity(
+    Intent(Intent.ACTION_DELETE, android.net.Uri.fromParts("package", app.packageName, null))
+      .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+  )
 }
 
 /** Builds the explicit launch intent for one resolved activity. */

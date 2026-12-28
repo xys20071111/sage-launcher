@@ -65,6 +65,9 @@ import app.sage.launcher.data.LauncherUiState
 import app.sage.launcher.data.NowItem
 import app.sage.launcher.data.WebShortcut
 import app.sage.launcher.data.openAppDetails
+import app.sage.launcher.data.appShortcuts
+import app.sage.launcher.data.startAppShortcut
+import app.sage.launcher.data.uninstallApp
 import app.sage.launcher.ui.theme.AppIcon
 import app.sage.launcher.ui.theme.CachedAppIcon
 import app.sage.launcher.ui.theme.ContactAvatar
@@ -112,6 +115,7 @@ fun AppsScreen(
 
   var query by rememberSaveable { mutableStateOf("") }
   var sheetApp by remember { mutableStateOf<LauncherApp?>(null) }
+  val sheetShortcuts = remember(sheetApp) { sheetApp?.let { appShortcuts(context, it) }.orEmpty() }
   var searchTop by remember { mutableStateOf(0f) }
   var searchBottom by remember { mutableStateOf(0f) }
   val currentOnSwipePage by rememberUpdatedState(onSwipePage)
@@ -415,6 +419,15 @@ fun AppsScreen(
         onAppInfo = {
           sheetApp = null
           runCatching { openAppDetails(context, appForSheet) }
+        },
+        shortcuts = sheetShortcuts,
+        onShortcut = { shortcut ->
+          sheetApp = null
+          startAppShortcut(context, appForSheet, shortcut.id)
+        },
+        onUninstall = {
+          sheetApp = null
+          runCatching { uninstallApp(context, appForSheet) }
         },
       )
     }
@@ -740,13 +753,16 @@ private fun AppsGridTile(
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun AppActionSheet(
+fun AppActionSheet(
   app: LauncherApp,
   isPinned: Boolean,
   onDismiss: () -> Unit,
   onOpen: () -> Unit,
   onTogglePin: () -> Unit,
   onAppInfo: () -> Unit,
+  shortcuts: List<android.content.pm.ShortcutInfo> = emptyList(),
+  onShortcut: (android.content.pm.ShortcutInfo) -> Unit = {},
+  onUninstall: () -> Unit = {},
 ) {
   val colors = Ink.colors
   val outside = remember { MutableInteractionSource() }
@@ -803,6 +819,17 @@ private fun AppActionSheet(
           onClick = onAppInfo,
           color = colors.inkDim,
         )
+        shortcuts.forEach { shortcut ->
+          val label = shortcut.shortLabel?.toString()?.takeIf(String::isNotBlank) ?: shortcut.id
+          SheetAction(text = label, onClick = { onShortcut(shortcut) }, color = colors.inkDim)
+        }
+        if (!app.isProfileCopy) {
+          SheetAction(
+            text = stringResource(R.string.apps_uninstall),
+            onClick = onUninstall,
+            color = colors.inkDim,
+          )
+        }
       }
     }
   }

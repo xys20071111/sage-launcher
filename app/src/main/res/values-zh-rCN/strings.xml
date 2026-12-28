@@ -63,6 +63,7 @@
     <string name="apps_pin">固定到“此刻”</string>
     <string name="apps_unpin">取消固定</string>
     <string name="apps_app_info">应用信息</string>
+    <string name="apps_uninstall">卸载</string>
     <string name="apps_open">打开应用</string>
     <string name="apps_sheet_title">关于 %1$s</string>
     <string name="apps_open_desc">打开 %1$s</string>

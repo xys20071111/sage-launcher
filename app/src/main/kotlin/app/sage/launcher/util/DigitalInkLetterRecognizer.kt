@@ -109,14 +109,18 @@ class DigitalInkLetterRecognizer {
 /** Converts recognized text candidates to the launcher's case-insensitive initials. */
 fun mapDigitalInkCandidates(texts: Iterable<String>, maxCandidates: Int = 3): RecognitionResult? {
   if (maxCandidates <= 0) return null
-  val letters = texts.mapNotNull { text ->
+  val entries = texts.mapNotNull { text ->
     val trimmed = text.trim()
-    if (trimmed.length != 1) return@mapNotNull null
-    val candidate = trimmed.single()
-    candidate.uppercaseChar().takeIf { candidate in 'A'..'Z' || candidate in 'a'..'z' }
+    val word = trimmed.filter { it in 'A'..'Z' || it in 'a'..'z' }.uppercase()
+    word.takeIf(String::isNotEmpty)?.let { original -> original to trimmed }
   }.distinct().take(maxCandidates)
-  val candidates = letters.mapIndexed { index, letter ->
+  val words = entries.map { it.first }
+  val firstLetters = texts.mapNotNull { rawText ->
+    val raw = rawText.trim()
+    raw.singleOrNull()?.uppercaseChar()?.takeIf { it in 'A'..'Z' }
+  }.distinct().take(maxCandidates)
+  val candidates = firstLetters.mapIndexed { index, letter ->
     LetterScore(letter, 1f / (index + 1))
   }
-  return candidates.firstOrNull()?.let { RecognitionResult(it.letter, candidates) }
+  return words.firstOrNull()?.let { RecognitionResult(it.first(), candidates, it) }
 }
