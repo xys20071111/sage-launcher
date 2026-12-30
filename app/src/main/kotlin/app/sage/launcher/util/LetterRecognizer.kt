@@ -105,8 +105,12 @@ object LetterRecognizer {
 
   /** Recognizes several side-by-side letters written in one continuous session. */
   fun recognizeText(strokes: List<List<StrokePoint>>): RecognitionResult? {
-    val valid = strokes.filter { it.size >= 2 }
-    val points = valid.flatten().filter { it.x.isFinite() && it.y.isFinite() }
+    val valid = strokes.mapNotNull { stroke ->
+      val clean = stroke.filter { it.x.isFinite() && it.y.isFinite() }
+      clean.takeIf { it.size >= 2 }
+    }
+    if (valid.isEmpty()) return null
+    val points = valid.flatten()
     if (points.size < 2) return null
     val minX = points.minOf { it.x }
     val maxX = points.maxOf { it.x }
@@ -115,13 +119,14 @@ object LetterRecognizer {
       val xs = stroke.mapNotNull { it.x.takeIf(Float::isFinite) }
       if (xs.isEmpty()) null else Triple(xs.minOrNull()!!, xs.maxOrNull()!!, stroke)
     }.sortedBy { it.first }
+    val medianStrokeWidth = intervals.map { it.second - it.first }.sorted()
+      .let { it[it.size / 2] }
+    val gapThreshold = max(totalWidth * 0.08f, medianStrokeWidth * 0.7f)
     val groups = mutableListOf<MutableList<List<StrokePoint>>>()
     var right = Float.NEGATIVE_INFINITY
     for ((left, strokeRight, stroke) in intervals) {
-      if (groups.isEmpty() || left - right > totalWidth * 0.065f) {
-        groups.add(mutableListOf())
-      }
-      groups.last() += stroke
+      if (groups.isEmpty() || left - right > gapThreshold) groups.add(mutableListOf())
+      groups.last().add(stroke)
       right = max(right, strokeRight)
     }
     val recognized = groups.mapNotNull { recognize(it) }

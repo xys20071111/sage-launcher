@@ -31,6 +31,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -88,6 +89,8 @@ import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.hypot
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -162,6 +165,7 @@ fun HomeScreen(
   var recognition by remember { mutableStateOf<RecognitionResult?>(null) }
   var chosenLetter by remember { mutableStateOf<String?>(null) }
   var pendingJob by remember { mutableStateOf<Job?>(null) }
+  var recognitionGeneration by remember { mutableIntStateOf(0) }
   var writingZone by remember { mutableStateOf(Rect.Zero) }
   var writingArea by remember { mutableStateOf(Rect.Zero) }
   var gestureOrigin by remember { mutableStateOf(Offset.Zero) }
@@ -173,6 +177,7 @@ fun HomeScreen(
   val inkShadowWidthPx = with(density) { 8.5.dp.toPx() }
 
   fun clearScribble() {
+    recognitionGeneration += 1
     pendingJob?.cancel()
     pendingJob = null
     strokes = emptyList()
@@ -182,6 +187,14 @@ fun HomeScreen(
     reading = false
     recognition = null
     chosenLetter = null
+  }
+
+  DisposableEffect(Unit) {
+    onDispose {
+      recognitionGeneration += 1
+      pendingJob?.cancel()
+      pendingJob = null
+    }
   }
 
   val matches: List<NowItem> = remember(
@@ -286,34 +299,44 @@ fun HomeScreen(
             if (finished.size >= 2) {
               val all: List<List<Offset>> = strokes + listOf(finished)
               val allSamples = strokeSamples + listOf(finishedSamples)
-              strokes = all
-              strokeSamples = allSamples
+              val boundedStrokes = all.takeLast(MAX_HANDWRITING_STROKES)
+              val boundedSamples = allSamples.takeLast(MAX_HANDWRITING_STROKES)
+              strokes = boundedStrokes
+              strokeSamples = boundedSamples
               if (totalLength(all) >= minLengthPx) {
+                recognitionGeneration += 1
+                val generation = recognitionGeneration
                 reading = true
                 pendingJob = scope.launch {
-                  delay(760)
-                  val area = writingArea
-                  val result = onRecognize(
-                    allSamples,
-                    area.left,
-                    area.top,
-                    area.width,
-                    area.height,
-                  )
-                  reading = false
-                  if (result != null) {
-                    recognition = result
-                    chosenLetter = result.bestText.uppercase(Locale.ROOT)
-                    strokes = emptyList()
-                    strokeSamples = emptyList()
-                    if (hapticsEnabled) {
-                      haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                  try {
+                    delay(760)
+                    val area = writingArea
+                    val result = onRecognize(
+                      boundedSamples,
+                      area.left,
+                      area.top,
+                      area.width,
+                      area.height,
+                    )
+                    currentCoroutineContext().ensureActive()
+                    if (recognitionGeneration == generation && result != null) {
+                      recognition = result
+                      chosenLetter = result.bestText.uppercase(Locale.ROOT)
+                      strokes = emptyList()
+                      strokeSamples = emptyList()
+                      if (hapticsEnabled) {
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                      }
+                    } else if (recognitionGeneration == generation) {
+                      strokes = emptyList()
+                      strokeSamples = emptyList()
                     }
-                  } else {
-                    strokes = emptyList()
-                    strokeSamples = emptyList()
+                  } finally {
+                    if (recognitionGeneration == generation) {
+                      reading = false
+                      pendingJob = null
+                    }
                   }
-                  pendingJob = null
                 }
               } else {
                 strokes = emptyList()
@@ -946,3 +969,5 @@ private fun totalLength(strokes: List<List<Offset>>): Float {
   }
   return length
 }
+
+private const val MAX_HANDWRITING_STROKES = 64

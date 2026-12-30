@@ -170,7 +170,16 @@ class UsageStore(context: Context) {
           val h = item.optDouble(KEY_HEIGHT, Double.NaN)
           if (id < 0 || !x.isFinite() || !y.isFinite() || !w.isFinite() || !h.isFinite()) continue
           if (w <= 0.0 || h <= 0.0) continue
-          add(WidgetPlacement(id, x.toFloat(), y.toFloat(), w.toFloat(), h.toFloat()))
+          add(
+            WidgetPlacement(
+              id,
+              x.toFloat(),
+              y.toFloat(),
+              w.toFloat(),
+              h.toFloat(),
+              item.optString(KEY_ORIENTATION, "portrait"),
+            ),
+          )
         }
       }
     }.getOrElse { emptyList() }
@@ -185,7 +194,8 @@ class UsageStore(context: Context) {
           .put(KEY_X, placement.xDp.toDouble())
           .put(KEY_Y, placement.yDp.toDouble())
           .put(KEY_WIDTH, placement.widthDp.toDouble())
-          .put(KEY_HEIGHT, placement.heightDp.toDouble()),
+          .put(KEY_HEIGHT, placement.heightDp.toDouble())
+          .put(KEY_ORIENTATION, placement.orientation),
       )
     }
     save(KEY_WIDGET_PLACEMENTS, array.toString())
@@ -278,6 +288,7 @@ class UsageStore(context: Context) {
     const val KEY_Y = "y"
     const val KEY_WIDTH = "w"
     const val KEY_HEIGHT = "h"
+    const val KEY_ORIENTATION = "orientation"
     const val KEY_SEARCH_KEY = "searchKey"
     const val KEY_INITIALS = "initials"
   }

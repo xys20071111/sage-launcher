@@ -40,6 +40,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 class LauncherViewModel(application: Application) : AndroidViewModel(application) {
 
@@ -137,6 +140,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
       val attempt = runCatching {
         handwritingRecognizer.recognize(strokes, areaLeft, areaTop, areaWidth, areaHeight)
       }
+      attempt.exceptionOrNull()?.let { if (it is CancellationException) throw it }
       val result = attempt.getOrNull()
       if (result != null) {
         return result
@@ -147,7 +151,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         attempt.exceptionOrNull(),
       )
     }
-    return LetterRecognizer.recognizeText(strokes)
+    return withContext(Dispatchers.Default) { LetterRecognizer.recognizeText(strokes) }
   }
 
   /** Reloads the app drawer without a flashing spinner when a list is already present. */
@@ -380,7 +384,9 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
   fun updateWidgetPlacement(placement: WidgetPlacement) {
     val current = _state.value.widgetPlacements
     if (current.any { it == placement }) return
-    val next = current.filterNot { it.widgetId == placement.widgetId } + placement
+    val next = current.filterNot {
+      it.widgetId == placement.widgetId && it.orientation == placement.orientation
+    } + placement
     store.saveWidgetPlacements(next)
     _state.update { it.copy(widgetPlacements = next) }
   }

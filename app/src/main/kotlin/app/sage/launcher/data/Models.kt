@@ -157,6 +157,7 @@ data class WidgetPlacement(
   val yDp: Float,
   val widthDp: Float,
   val heightDp: Float,
+  val orientation: String = "portrait",
 )
 
 /** A complete, immutable snapshot of the launcher UI state. */

@@ -43,4 +43,14 @@ class WidgetOverlapTest {
       assertTrue(placement.yDp >= 0f && placement.yDp + placement.heightDp <= 640.01f)
     }
   }
+
+  @Test
+  fun sameWidgetCanKeepIndependentPortraitAndLandscapePositions() {
+    val portrait = weather.copy(orientation = "portrait")
+    val landscape = weather.copy(xDp = 300f, yDp = 24f, orientation = "landscape")
+    val placements = listOf(portrait, landscape)
+    assertEquals(2, placements.distinctBy { it.widgetId to it.orientation }.size)
+    assertEquals(12f, placements.first { it.orientation == "portrait" }.xDp)
+    assertEquals(300f, placements.first { it.orientation == "landscape" }.xDp)
+  }
 }

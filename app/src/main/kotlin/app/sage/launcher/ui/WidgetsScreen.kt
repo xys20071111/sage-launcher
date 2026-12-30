@@ -299,6 +299,7 @@ fun WidgetsScreen(
         ) {
           val boardWidth = maxWidth.value
           val boardHeight = maxHeight.value
+          val orientation = if (boardWidth >= boardHeight) "landscape" else "portrait"
           val overlapAllowed = state.preferences.allowWidgetOverlap
 
           LaunchedEffect(
@@ -306,10 +307,13 @@ fun WidgetsScreen(
             state.widgetPlacements,
             boardWidth,
             boardHeight,
+            orientation,
             overlapAllowed,
           ) {
             if (boardWidth <= 0f || boardHeight <= 0f) return@LaunchedEffect
-            val savedById = state.widgetPlacements.associateBy { it.widgetId }
+            val savedById = state.widgetPlacements
+              .filter { it.orientation == orientation }
+              .associateBy { it.widgetId }
             val next = LinkedHashMap<Int, WidgetPlacement>()
             var missingId: Int? = null
 
@@ -344,11 +348,12 @@ fun WidgetsScreen(
               if (y + 96f > boardHeight - 12f) y = 12f
               val normalized = clampWidgetPlacement(
                 placement = WidgetPlacement(
-                  widgetId = id,
-                  xDp = 12f,
-                  yDp = y,
-                  widthDp = defaultWidgetWidth(boardWidth),
-                  heightDp = if (autoHeight) 0f else 96f,
+                    widgetId = id,
+                    xDp = 12f,
+                    yDp = y,
+                    widthDp = defaultWidgetWidth(boardWidth),
+                    heightDp = if (autoHeight) 0f else 96f,
+                    orientation = orientation,
                 ),
                 boardWidthDp = boardWidth,
                 boardHeightDp = boardHeight,
@@ -377,7 +382,10 @@ fun WidgetsScreen(
             val updates = ArrayList<WidgetPlacement>()
             for (widgetId in state.widgetIds) {
               val placement = resolved[widgetId] ?: continue
-              if (placement.heightDp > 0f && savedById[widgetId] != placement) {
+              val sameOrientationSaved = state.widgetPlacements.firstOrNull {
+                it.widgetId == widgetId && it.orientation == orientation
+              }
+              if (placement.heightDp > 0f && sameOrientationSaved != placement) {
                 updates += placement
               }
             }
